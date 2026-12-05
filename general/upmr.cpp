@@ -1,0 +1,227 @@
+// upmr.cpp -- general UPMR quantum Monte Carlo (QMCofEverything v25) for arbitrary Hamiltonians of fermions,
+// spins/qudits and bosons. Generalizes the spin-1/2 PMR-QMC code (Barash, Babakhani, Hen 2023; fidelity
+// susceptibility extensions) to mixed-moduli displacement labels, and implements every update of v25.
+//
+// Build:  make            (or: g++ -O3 -march=native -std=c++17 -o upmr upmr.cpp)
+// Run:    ./upmr --spec model.spec --beta 2 [options]      or      ./upmr --pauli H.txt --beta 2 [--pobs O=O.txt]
+// See README.md for the input format, moves, observables and the test suite.
+
+#include "measure.hpp"
+
+#include <set>
+
+static std::vector<std::string> argv_all;
+static bool has(const char* k) { for (auto& a : argv_all) if (a == k) return true; return false; }
+static std::string arg(const char* k, const std::string& def) { for (size_t i = 0; i + 1 < argv_all.size(); i++) if (argv_all[i] == k) return argv_all[i + 1]; return def; }
+static double argd(const char* k, double def) { std::string s = arg(k, ""); return s.empty() ? def : std::stod(s); }
+static std::vector<std::string> split(const std::string& s, char c) { std::vector<std::string> r; std::string x; std::istringstream is(s); while (std::getline(is, x, c)) if (!x.empty()) r.push_back(x); return r; }
+static std::vector<std::string> args_all(const char* k) { std::vector<std::string> r; for (size_t i = 0; i + 1 < argv_all.size(); i++) if (argv_all[i] == k) r.push_back(argv_all[i + 1]); return r; }
+
+static void usage() {
+    printf(
+"usage: upmr (--spec FILE | --pauli H.txt) --beta B [options]\n"
+"  --pobs NAME=FILE      observable in Pauli format (repeatable; with --pauli)\n"
+"  --sweeps N --therm N --bins N --seed N --steps N --measure-every N --corr-every N\n"
+"  --moves LIST          comma list from: basis,basislab,swap,pair,sep,sub,reroot,reroot_hb,reversal,exchange,worm,rotate,refresh\n"
+"                        (default basis,basislab,swap,pair,sep,reroot,sub,worm); 'all' enables every move\n"
+"  --groups labels|templates|all --interleave uniform|confluent   relation-group refresh options\n"
+"  --tmax 3|4            relation templates for subcycle replacement; --mu X worm multiplier (default: tuned)\n"
+"  --corr A:B --tau t1,t2,...   imaginary-time correlator C_AB(tau) = <A(tau) B>\n"
+"  --chi A:B             int_0^beta C_AB(tau) dtau;    --fidsus A   fidelity susceptibility for H = H0 + lambda A\n"
+"  --kernel opitz|gbh    weight evaluation: full double-precision kernel per proposal (default) or incremental\n"
+"  --check N             every N steps, recompute the weight from scratch and compare (debug)\n"
+"  --qhist L             histogram of q at closed visits (tests)\n"
+"  --enumerate L         exact sums over all closed configurations with q <= L (tests; tiny systems only)\n");
+}
+
+int main(int argc, char** argv) {
+    for (int i = 0; i < argc; i++) argv_all.push_back(argv[i]);
+    if (argc < 2 || has("-h") || has("--help")) { usage(); return 0; }
+    divdiff_init();
+    Model m;
+    if (!arg("--spec", "").empty()) m.load_spec(arg("--spec", ""));
+    else if (!arg("--pauli", "").empty()) {
+        m.load_pauli(arg("--pauli", ""));
+        for (auto& p : args_all("--pobs")) { auto kv = split(p, '='); if (kv.size() != 2) die("--pobs NAME=FILE"); m.add_pauli_obs(kv[0], kv[1]); }
+    } else { usage(); return 1; }
+    m.finalize();
+    double beta = argd("--beta", 1.0);
+    unsigned long seed = (unsigned long)argd("--seed", 1);
+    Sampler S(m, beta, seed);
+    S.use_opitz = arg("--kernel", "opitz") == "opitz"; S.full_rebuild();
+    // moves
+    std::string ml = arg("--moves", "basis,basislab,swap,pair,sep,reroot,sub,worm");
+    MoveSet& mv = S.mv; mv = MoveSet{false, false, false, false, false, false, false, false, false, false, false, false, false};
+    for (auto& x : split(ml, ',')) {
+        if (x == "all") { mv = MoveSet{true, true, true, true, true, true, true, true, true, true, true, true, true}; continue; }
+        if (x == "basis") mv.basis = true; else if (x == "basislab") mv.basislab = true; else if (x == "swap") mv.swap = true;
+        else if (x == "pair") mv.pair = true; else if (x == "sep") mv.sep = true; else if (x == "sub") mv.sub = true;
+        else if (x == "reroot") mv.reroot = true; else if (x == "reroot_hb") mv.reroot_hb = true; else if (x == "reversal") mv.rev = true;
+        else if (x == "exchange") mv.exch = true; else if (x == "worm") mv.worm = true; else if (x == "rotate") mv.rot = true; else if (x == "refresh") mv.refresh = true;
+        else die("unknown move " + x);
+    }
+    bool auto_mu = arg("--mu", "auto") == "auto";
+    S.mu = auto_mu ? 1.0 : argd("--mu", 1.0); S.lmu = std::log(S.mu);
+    if (mv.sub) m.make_templates((int)argd("--tmax", 4), S.templ, S.tinv);
+    if (mv.refresh) {
+        S.make_groups(arg("--groups", "templates"), (int)argd("--tmax", 4));
+        std::string im = arg("--interleave", "confluent"); if (im != "uniform" && im != "confluent") die("--interleave uniform|confluent");
+        S.refresh_mode = im == "confluent"; size_t mx = 0; for (auto& g : S.groups) mx = std::max(mx, g.size());
+        printf("# refresh: %zu groups (largest %zu labels), interleave=%s\n", S.groups.size(), mx, im.c_str());
+    }
+    S.make_menu();
+    long obs_bad = 0; long bad = m.selftest(S.rng, 500, &obs_bad);
+    printf("# upmr: comps=%d labels=%zu diag_strings=%zu templates=%zu observables=%zu hermitian_failures=%ld unreachable_obs_terms=%ld\n",
+           m.nc, m.labels.size(), m.diag.size(), S.templ.size(), m.obs.size(), bad, obs_bad);
+    if (bad) die("Hermitian pairing check failed");
+    if (obs_bad) fprintf(stderr, "warning: some off-diagonal observable terms are nonzero where their Hamiltonian tail is not supported; their estimators are biased\n");
+    printf("# beta=%g seed=%lu moves=%s mu=%g\n", beta, seed, ml.c_str(), S.mu);
+    // measurements
+    Measure Mz(m, S);
+    for (auto& c : args_all("--corr")) { auto ab = split(c, ':'); if (ab.size() != 2) die("--corr A:B"); Mz.corr.push_back({Mz.find_obs(ab[0]), Mz.find_obs(ab[1])}); }
+    for (auto& t : split(arg("--tau", ""), ',')) Mz.taus.push_back(std::stod(t));
+    if (!Mz.corr.empty() && Mz.taus.empty()) die("--corr needs --tau");
+    for (auto& c : args_all("--chi")) { auto ab = split(c, ':'); if (ab.size() != 2) die("--chi A:B"); Mz.sus.push_back({Mz.find_obs(ab[0]), Mz.find_obs(ab[1])}); }
+    for (auto& a : args_all("--fidsus")) Mz.fid.push_back(Mz.find_obs(a));
+    Mz.setup();
+    int NV = Mz.size();
+
+    // ---------------------------------------------------------------- exact enumeration (tests)
+    if (has("--enumerate")) {
+        int L = (int)argd("--enumerate", 8);
+        std::vector<double> tot(NV, 0.0), wq(L + 1, 0.0); double Zabs = 0; long ncfg = 0;
+        std::vector<std::vector<int>> roots; std::vector<int> z(m.nc, 0);
+        std::function<void(int)> gen = [&](int c) {
+            if (c == m.nc) { if (m.same_sector(&z[0])) roots.push_back(z); return; }
+            for (int v = 0; v < m.comps[c].nval(); v++) { z[c] = v; gen(c + 1); }
+        };
+        gen(0);
+        std::vector<int> w; std::vector<double> vv;
+        for (auto& r : roots) {
+            std::vector<int> cur = r;
+            std::function<void(std::vector<int>&)> dfs = [&](std::vector<int>& zc) {
+                if (!w.empty() && zc == r) {
+                    S.root = r; S.word = w; S.full_rebuild(); Mz.measure(vv);
+                    double aw = std::exp(S.logW); for (int i = 0; i < NV; i++) tot[i] += aw * vv[i];
+                    Zabs += aw; wq[w.size()] += aw; ncfg++;
+                }
+                if ((int)w.size() == L) return;
+                for (size_t t = 0; t < m.labels.size(); t++) {
+                    if (std::abs(m.amp(t, &zc[0])) < 1e-14) continue;
+                    std::vector<int> nx = zc; m.apply(t, &nx[0]); w.push_back(t); dfs(nx); w.pop_back();
+                }
+            };
+            S.root = r; S.word.clear(); S.full_rebuild(); Mz.measure(vv);
+            { double aw = std::exp(S.logW); for (int i = 0; i < NV; i++) tot[i] += aw * vv[i]; Zabs += aw; wq[0] += aw; ncfg++; }
+            dfs(cur);
+        }
+        printf("# enumeration: roots=%zu configurations=%ld L=%d\n", roots.size(), ncfg, L);
+        double Z = tot[Mz.i_sign];
+        for (int i = 0; i < NV; i++) if (i != Mz.i_sign) {
+            if (i >= Mz.i_tag0 && i < Mz.i_obs0 && !m.offtag[i - Mz.i_tag0]) continue;
+            printf("EXACT %s %.15g\n", Mz.names[i].c_str(), tot[i] / Z);
+        }
+        printf("EXACT Z %.15g\n", Z);
+        for (int k = 0; k <= L; k++) printf("EXACT_QW %d %.15g\n", k, wq[k] / Zabs);
+        return 0;
+    }
+
+    // ---------------------------------------------------------------- Monte Carlo
+    long therm = (long)argd("--therm", 1e4), prod = (long)argd("--sweeps", 1e5);
+    int nbins = (int)argd("--bins", 50), mevery = (int)argd("--measure-every", 1), cevery = (int)argd("--corr-every", 1);
+    long check_every = (long)argd("--check", 0); int qh = (int)argd("--qhist", 0);
+    double check_max = 0; long nchecks = 0, nsteps_tot = 0;
+    auto do_step = [&]() {
+        S.step(); nsteps_tot++;
+        if (check_every && nsteps_tot % check_every == 0) { check_max = std::max(check_max, S.check()); nchecks++; }
+    };
+    double qsum = 0; long qn = 0;
+    // with the worm, log(mu) is tuned during the first 80% of thermalization by stochastic approximation so that
+    // about half of the steps are spent in the closed sector (the closed fraction changes sharply with mu)
+    long win = std::max(20L, therm / 400), nclosed_w = 0, nst_w = 0, nupd = 0;
+    for (long sw = 0; sw < therm; sw++) {
+        for (long k = (long)S.q() + m.nc + 1; k > 0; k--) { do_step(); if (auto_mu && mv.worm) { nclosed_w += S.closed; nst_w++; } }
+        S.refresh_kernel();
+        if (auto_mu && mv.worm && (sw + 1) % win == 0 && sw < therm * 4 / 5) {
+            double f = (double)nclosed_w / std::max(1L, nst_w); nclosed_w = nst_w = 0; nupd++;
+            double d = 4.0 * (f - 0.5) / std::sqrt(1.0 + 0.05 * nupd);
+            d = std::max(-2.3, std::min(2.3, d));
+            S.lmu = std::max(std::log(1e-15), std::min(std::log(1e6), S.lmu + d)); S.mu = std::exp(S.lmu); S.refresh_kernel();
+        }
+        if (sw >= therm / 2) { qsum += S.q(); qn++; }
+    }
+    if (auto_mu && mv.worm) printf("# worm multiplier tuned to mu=%.4g\n", S.mu);
+    long nsteps = (long)std::lround(qsum / std::max(1L, qn)) + m.nc + 1;
+    if (argd("--steps", 0) > 0) nsteps = (long)argd("--steps", 0);
+    long per = std::max(1L, prod / nbins);
+    // slot NV holds the sign summed over the sweeps on which correlators were measured (--corr-every)
+    int IC = NV; int NX = NV + 1;
+    std::vector<std::vector<double>> bins; std::vector<long> bcnt; std::vector<double> v;
+    std::vector<double> qhist(qh > 0 ? qh : 0, 0.0); long nclosed_tot = 0, nsweep = 0;
+    std::vector<double> Eser;
+    auto t0 = std::chrono::steady_clock::now(); std::clock_t c0 = std::clock();
+    for (int b = 0; b < nbins; b++) {
+        std::vector<double> sum(NX, 0.0); long cnt = 0;
+        for (long sw = 0; sw < per; sw++) {
+            for (long k = nsteps; k > 0; k--) do_step();
+            S.refresh_kernel(); nsweep++;
+            if (!S.closed || sw % mevery) continue;
+            bool full = (nsweep % cevery) == 0;
+            std::vector<std::pair<int, int>> sc, ss; std::vector<int> sf;
+            if (!full) { sc.swap(Mz.corr); ss.swap(Mz.sus); sf.swap(Mz.fid); }
+            Mz.measure(v);
+            if (!full) { sc.swap(Mz.corr); ss.swap(Mz.sus); sf.swap(Mz.fid); }
+            for (int i = 0; i < NV; i++) if (full || i < Mz.i_corr0) sum[i] += v[i];
+            if (full) sum[IC] += v[Mz.i_sign];
+            cnt++; nclosed_tot++;
+            if (qh > 0 && S.q() < qh) qhist[S.q()] += 1;
+            Eser.push_back(v[Mz.i_E] / v[Mz.i_sign]);
+        }
+        bins.push_back(sum); bcnt.push_back(cnt);
+    }
+    double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    double cpus = double(std::clock() - c0) / CLOCKS_PER_SEC;
+    // ---- jackknife over bins (ratio estimators <s X>/<s>)
+    int Bn = bins.size(); long ntot = 0; for (long c : bcnt) ntot += c;
+    if (Bn < 2 || ntot == 0) die("need at least two bins with closed visits");
+    std::vector<double> tot(NX, 0.0); for (auto& bb : bins) for (int i = 0; i < NX; i++) tot[i] += bb[i];
+    auto stat = [&](std::function<double(const std::vector<double>&)> f) {
+        std::vector<double> full(NX); for (int i = 0; i < NX; i++) full[i] = tot[i] / ntot;
+        double est = f(full), mj = 0, m2 = 0; std::vector<double> jk(Bn);
+        for (int b = 0; b < Bn; b++) { std::vector<double> x(NX); long nn = ntot - bcnt[b]; if (nn <= 0) nn = 1;
+            for (int i = 0; i < NX; i++) x[i] = (tot[i] - bins[b][i]) / nn; jk[b] = f(x); mj += jk[b]; }
+        mj /= Bn; for (double x : jk) m2 += (x - mj) * (x - mj);
+        return std::make_pair(est, std::sqrt(m2 * (Bn - 1) / Bn));
+    };
+    auto pr = [&](const std::string& nm, std::function<double(const std::vector<double>&)> f) {
+        auto r = stat(f); printf("RESULT %-28s %.10g %.3g\n", nm.c_str(), r.first, r.second);
+    };
+    int is = Mz.i_sign;
+    pr("sign", [&](const std::vector<double>& x) { return x[is]; });
+    pr("sign_im", [&](const std::vector<double>& x) { return x[Mz.i_sign_im]; });
+    for (int i = 0; i < NV; i++) if (i != is && i != Mz.i_sign_im) {
+        if (i >= Mz.i_tag0 && i < Mz.i_obs0 && !m.offtag[i - Mz.i_tag0]) continue;
+        int den = i >= Mz.i_corr0 ? IC : is;
+        pr(Mz.names[i], [&, i, den](const std::vector<double>& x) { return x[i] / x[den]; });
+    }
+    pr("Cv", [&](const std::vector<double>& x) { double e = x[Mz.i_E] / x[is]; return beta * beta * (x[Mz.i_E2] / x[is] - e * e); });
+    for (size_t fi = 0; fi < Mz.fid.size(); fi++) {
+        int io = Mz.i_obs0 + 2 * (std::find(Mz.obs_ids.begin(), Mz.obs_ids.end(), Mz.fid[fi]) - Mz.obs_ids.begin());
+        int ij = Mz.i_fid0 + fi;
+        pr("fidsus[" + m.obs[Mz.fid[fi]].name + "]", [&, io, ij](const std::vector<double>& x) { double a = x[io] / x[is]; return x[ij] / x[IC] - beta * beta / 8 * a * a; });
+    }
+    // ---- diagnostics
+    double tau = 0;
+    { int Nn = Eser.size(); double mu_ = 0; for (double x : Eser) mu_ += x; mu_ /= std::max(1, Nn);
+      double var = 0; for (double x : Eser) var += (x - mu_) * (x - mu_); var /= std::max(1, Nn);
+      int bs = std::max(1, Nn / 50), nb = Nn / bs; double vb = 0;
+      for (int b = 0; b < nb; b++) { double s = 0; for (int i = 0; i < bs; i++) s += Eser[b * bs + i]; s /= bs; vb += (s - mu_) * (s - mu_); }
+      vb /= std::max(1, nb); tau = var > 0 ? 0.5 * vb * bs / var : 0; }
+    printf("# steps_per_sweep %ld sweeps %ld closed_frac %.4f ms_per_sweep %.4f cpu_ms_per_sweep %.4f tau_int_E %.2f q_max %ld\n",
+           nsteps, nsweep, (double)nclosed_tot / nsweep, 1e3 * secs / nsweep, 1e3 * cpus / nsweep, tau, S.qmax);
+    if (check_every) printf("# check: %ld comparisons, max deviation %.3g\n", nchecks, check_max);
+    if (mv.refresh) printf("# refresh: count draws that hit the 2000-try cap: %ld\n", S.refresh_fail);
+    for (int i = 0; i < MV_N; i++) if (S.att[i]) printf("#  acc %-10s %ld/%ld = %.4f\n", MOVE_NAMES[i], S.acc[i], S.att[i], (double)S.acc[i] / S.att[i]);
+    if (qh > 0) { double t = 0; for (double x : qhist) t += x; for (int k = 0; k < qh; k++) printf("QHIST %d %.0f %.8f\n", k, qhist[k], qhist[k] / std::max(1.0, (double)nclosed_tot)); }
+    return 0;
+}

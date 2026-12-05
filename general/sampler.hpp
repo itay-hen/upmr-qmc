@@ -1,0 +1,537 @@
+// sampler.hpp -- closed-walk UPMR sampler with incremental weights and the full move set of v25.
+//
+// Configuration C = (z_0, i_1..i_q): root state and word of labels. Weight
+//     w_C = prod_k d_{i_k}(z_{k-1}) * e^{-beta[E_{z_0},...,E_{z_q}]}         (mu^{open} for worm configurations)
+// The divided difference is kept in an incremental object K (Gupta-Barash-Hen algorithm, divdiff.hpp) holding
+// u_k = -beta E_{z_k}; K->divdiffs[n] = n! * d_u[u_0..u_n] and e^{-beta[E]} = (-beta)^q d_u[...]. Because the
+// divided difference is symmetric, K holds the node multiset in any order; moves add, remove or replace a few values.
+#pragma once
+#include "divdiff.hpp"
+#include "model.hpp"
+#include "opitz.hpp"
+#include <chrono>
+
+enum MoveId { MV_BASIS, MV_BASISLAB, MV_SWAP, MV_PAIR_INS, MV_PAIR_DEL, MV_SEP_INS, MV_SEP_DEL, MV_SUB, MV_REROOT, MV_REROOT_HB,
+              MV_REV, MV_EXCH_EQ, MV_EXCH_OPP, MV_WORM_APP, MV_WORM_RET, MV_ROT_ADV, MV_ROT_RET, MV_REFRESH, MV_N };
+static const char* MOVE_NAMES[MV_N] = {"basis", "basis_lab", "swap", "pair_ins", "pair_del", "sep_ins", "sep_del", "subcycle",
+    "reroot", "reroot_hb", "reversal", "exch_eq", "exch_opp", "worm_app", "worm_ret", "rot_adv", "rot_ret", "refresh"};
+
+struct MoveSet {
+    bool basis = true, basislab = true, swap = true, pair = true, sep = true, sub = false, reroot = true, reroot_hb = false,
+         rev = false, exch = false, worm = false, rot = false, refresh = false;
+};
+
+static inline double logG_of(divdiff* D) { int n = D->CurrentLength - 1; return D->divdiffs[n].logabs() - std::lgamma(n + 1.0); }
+
+struct Sampler {
+    const Model& m; double beta, lbeta; std::mt19937_64 rng; int nc; MoveSet mv; double mu = 1.0, lmu = 0.0;
+    // current configuration
+    std::vector<int> root, word, S; std::vector<double> En; std::vector<cplx> A;
+    double logAmp = 0, logG = 0, logW = 0; cplx phAmp = 1; bool closed = true;
+    divdiff *K, *K2;
+    // candidate
+    std::vector<int> word2, S2; std::vector<double> En2; std::vector<cplx> A2;
+    double logAmp2 = 0; cplx phAmp2 = 1; bool closed2 = true;
+    // kernel proposal state. With use_opitz (default) every proposal is evaluated from scratch with the
+    // double-precision balanced Opitz kernel, and the incremental object K is rebuilt only when a measurement
+    // needs it; otherwise K is updated incrementally (add / remove / replace one value).
+    bool use_opitz = true, kstale = false; OpitzScratch OW;
+    int kmode = 0, kn = 0; double kx = 0, ky = 0; std::vector<double> krem, kadd;
+    // templates
+    std::vector<Templ> templ; std::vector<int> tinv;
+    // statistics
+    long att[MV_N] = {0}, acc[MV_N] = {0}; long qmax = 0;
+
+    Sampler(const Model& mm, double b, unsigned long seed) : m(mm), beta(b), lbeta(std::log(b)), rng(seed), nc(mm.nc) {
+        K = new divdiff(64, 8); K2 = new divdiff(64, 8);
+        root = m.root0; word.clear(); full_rebuild();
+    }
+    ~Sampler() { delete K; delete K2; }
+    double U() { return std::uniform_real_distribution<double>(0, 1)(rng); }
+    int Ri(int n) { return std::uniform_int_distribution<int>(0, n - 1)(rng); }
+    int q() const { return word.size(); }
+    const int* st(int k) const { return &S[(size_t)k * nc]; }
+    bool same_state(int a, int b) const { return std::equal(&S[(size_t)a * nc], &S[(size_t)a * nc] + nc, &S[(size_t)b * nc]); }
+
+    // ------------------------------------------------------------ full evaluation (from scratch)
+    bool trace(const std::vector<int>& r, const std::vector<int>& w, std::vector<int>& Sx, std::vector<double>& Ex, std::vector<cplx>& Ax) const {
+        int qq = w.size(); Sx.resize((size_t)(qq + 1) * nc); Ex.resize(qq + 1); Ax.resize(qq);
+        std::copy(r.begin(), r.end(), Sx.begin()); Ex[0] = m.E(&Sx[0]);
+        for (int k = 0; k < qq; k++) {
+            int* cur = &Sx[(size_t)k * nc]; int* nxt = cur + nc;
+            cplx d = m.amp(w[k], cur); if (std::abs(d) < 1e-14) return false;
+            Ax[k] = d; std::copy(cur, cur + nc, nxt); m.apply(w[k], nxt); Ex[k + 1] = m.E(nxt);
+        }
+        return true;
+    }
+    static void amp_sums(const std::vector<cplx>& Ax, double& la, cplx& ph) {
+        la = 0; ph = 1; for (auto& d : Ax) { double ad = std::abs(d); la += std::log(ad); ph *= d / ad; }
+    }
+    bool closed_of(const std::vector<int>& Sx, int qq) const { return std::equal(&Sx[0], &Sx[0] + nc, &Sx[(size_t)qq * nc]); }
+    void kbuild(divdiff* D, const std::vector<double>& Ex) const {
+        std::vector<double> u(Ex.size()); for (size_t i = 0; i < Ex.size(); i++) u[i] = -beta * Ex[i];
+        D->Build(&u[0], u.size());
+    }
+    double logW_of(double la, double lg, int qq, bool cl) const { return la + qq * lbeta + lg + (cl ? 0.0 : lmu); }
+    void full_rebuild() {
+        if (!trace(root, word, S, En, A)) die("initial configuration has zero weight");
+        amp_sums(A, logAmp, phAmp); closed = closed_of(S, q());
+        kbuild(K, En); kstale = false; logG = use_opitz ? logG_opitz(En) : logG_of(K); logW = logW_of(logAmp, logG, q(), closed);
+    }
+    double logG_opitz(const std::vector<double>& Ex) { return log_dd(&Ex[0], Ex.size(), beta, OW) - (Ex.size() - 1) * lbeta; }
+    void refresh_kernel() {
+        if (use_opitz) { logG = logG_opitz(En); kstale = true; }
+        else { kbuild(K, En); logG = logG_of(K); }
+        logW = logW_of(logAmp, logG, q(), closed);
+    }
+    void ensure_K() { if (kstale) { kbuild(K, En); kstale = false; } }
+    cplx phase() const { return (q() & 1) ? -phAmp : phAmp; }
+
+    // ------------------------------------------------------------ kernel proposals
+    // Returns log d_u of the proposed node multiset (old minus rem plus add, energies in E units).
+    double kprop(const std::vector<double>& rem, const std::vector<double>& add, const std::vector<double>& fullnew) {
+        kmode = 0;
+        if (rem.empty() && add.empty()) return logG;
+        if (rem.size() == 1 && add.size() == 1 && rem[0] == add[0]) return logG;
+        if (use_opitz) { kmode = 5; return logG_opitz(fullnew); }
+        if (rem.empty() && add.size() <= 4) {
+            for (double e : add) K->AddElement(-beta * e);
+            kmode = 1; kn = add.size(); return logG_of(K);
+        }
+        if (rem.size() == 1 && add.size() == 1) {
+            double ux = -beta * rem[0], uy = -beta * add[0];
+            if (ux == uy) return logG;
+            // d[R,y] = d[R,x] + (y - x) d[R,x,y]: one extra node instead of a removal
+            K->AddElement(uy); int n = K->CurrentLength - 1;
+            double r = (uy - ux) * (K->divdiffs[n] / K->divdiffs[n - 1]).get_double() / n;
+            K->RemoveElement();
+            double rho = 1.0 + r;
+            if (rho > 1e-6) { kmode = 2; kx = ux; ky = uy; return logG + std::log(rho); }
+        }
+        if (rem.size() + add.size() <= 6) {
+            for (double e : rem) if (!K->RemoveValue(-beta * e)) die("kernel: value to remove not found");
+            for (double e : add) K->AddElement(-beta * e);
+            kmode = 3; krem = rem; kadd = add; return logG_of(K);
+        }
+        kbuild(K2, fullnew); kmode = 4; return logG_of(K2);
+    }
+    void kcommit() {
+        if (kmode == 2) { if (!K->RemoveValue(kx)) die("kernel: commit value not found"); K->AddElement(ky); }
+        else if (kmode == 4) std::swap(K, K2);
+        else if (kmode == 5) kstale = true;
+        kmode = 0;
+    }
+    void krollback() {
+        if (kmode == 1) for (int i = 0; i < kn; i++) K->RemoveElement();
+        else if (kmode == 3) {
+            for (double e : kadd) if (!K->RemoveValue(-beta * e)) die("kernel: rollback value not found");
+            for (double e : krem) K->AddElement(-beta * e);
+        }
+        kmode = 0;
+    }
+    // Metropolis-Hastings step for the candidate (word2, root2, S2, En2, A2 filled); logR = log proposal ratio
+    bool finish(const std::vector<int>& root2, double lg2, double logR, int id, bool rootchange) {
+        amp_sums(A2, logAmp2, phAmp2);
+        int q2 = word2.size(); double lw2 = logW_of(logAmp2, lg2, q2, closed2);
+        double a = lw2 - logW + logR;
+        if (a >= 0 || U() < std::exp(a)) {
+            int km = kmode; kcommit();
+            word.swap(word2); S.swap(S2); En.swap(En2); A.swap(A2);
+            if (rootchange) root = root2;
+            logAmp = logAmp2; phAmp = phAmp2; closed = closed2;
+            logG = (km == 5 || (km == 0 && use_opitz)) ? lg2 : logG_of(K); logW = logW_of(logAmp, logG, q(), closed);
+            acc[id]++; if (q() > qmax) qmax = q();
+            return true;
+        }
+        krollback(); return false;
+    }
+    // Candidate with the same root that differs from the current word in a window: old hops a..bold-1 are replaced
+    // by new hops a..bnew-1 (word2 already set). States at and after the window are unchanged (closure preserved).
+    bool propose_window(int a, int bold, int bnew, double logR, int id) {
+        att[id]++;
+        int q1 = q(), q2 = word2.size(), sh = bnew - bold;
+        S2.resize((size_t)(q2 + 1) * nc); En2.resize(q2 + 1); A2.resize(q2);
+        std::copy(S.begin(), S.begin() + (size_t)(a + 1) * nc, S2.begin());
+        std::copy(En.begin(), En.begin() + a + 1, En2.begin());
+        std::copy(A.begin(), A.begin() + a, A2.begin());
+        for (int k = a; k < bnew; k++) {
+            int* cur = &S2[(size_t)k * nc]; int* nxt = cur + nc;
+            cplx d = m.amp(word2[k], cur); if (std::abs(d) < 1e-14) return false;
+            A2[k] = d; std::copy(cur, cur + nc, nxt); m.apply(word2[k], nxt);
+            if (k + 1 < bnew) En2[k + 1] = m.E(nxt);
+        }
+        if (!std::equal(&S2[(size_t)bnew * nc], &S2[(size_t)bnew * nc] + nc, &S[(size_t)bold * nc])) die("window move broke closure");
+        En2[bnew] = En[bold];
+        if (q2 > bnew) {
+            std::copy(S.begin() + (size_t)(bold + 1) * nc, S.end(), S2.begin() + (size_t)(bnew + 1) * nc);
+            std::copy(En.begin() + bold + 1, En.end(), En2.begin() + bnew + 1);
+        }
+        if (q1 > bold) std::copy(A.begin() + bold, A.end(), A2.begin() + bnew);
+        closed2 = closed;
+        std::vector<double> rem(En.begin() + a + 1, En.begin() + std::max(a + 1, bold)), add(En2.begin() + a + 1, En2.begin() + std::max(a + 1, bnew));
+        if (bold == a && bnew != a) add.push_back(En[a]);
+        if (bnew == a && bold != a) rem.push_back(En[a]);
+        if (rem.size() == add.size() && !rem.empty()) {     // same multiset (reversal, exchange): no kernel work
+            std::vector<double> r1 = rem, a1 = add; std::sort(r1.begin(), r1.end()); std::sort(a1.begin(), a1.end());
+            if (r1 == a1) { rem.clear(); add.clear(); }
+        }
+        double lg2 = kprop(rem, add, En2);
+        return finish(root, lg2, logR, id, false);
+    }
+
+    // ------------------------------------------------------------ moves
+    void basis_comp() {
+        std::vector<int> r2 = root; int c = Ri(nc); r2[c] = m.norm(c, r2[c] + (U() < 0.5 ? 1 : -1));
+        att[MV_BASIS]++;
+        if (!m.in_domain(&r2[0]) || !m.same_sector(&r2[0])) return;
+        propose_root(r2, MV_BASIS);
+    }
+    void basis_label() {
+        if (m.labels.empty()) return;
+        std::vector<int> r2 = root; m.apply(Ri(m.labels.size()), &r2[0]);
+        att[MV_BASISLAB]++;
+        if (!m.in_domain(&r2[0]) || !m.same_sector(&r2[0])) return;
+        propose_root(r2, MV_BASISLAB);
+    }
+    void propose_root(const std::vector<int>& r2, int id) {     // same word, new root: every node changes
+        word2 = word;
+        if (!trace(r2, word2, S2, En2, A2)) return;
+        closed2 = closed_of(S2, q());
+        double lg2 = kprop(En, En2, En2);
+        finish(r2, lg2, 0.0, id, true);
+    }
+    void swap_move() {
+        int qq = q(); if (qq < 2) return;
+        int j = Ri(qq - 1); if (word[j] == word[j + 1]) return;
+        word2 = word; std::swap(word2[j], word2[j + 1]);
+        propose_window(j, j + 2, j + 2, 0.0, MV_SWAP);
+    }
+    void pair_move() {
+        const double pdel = 0.5; int M = m.labels.size(), qq = q(); if (!M) return;
+        if (U() < 1 - pdel) {
+            int t = Ri(M), g = Ri(qq + 1); word2 = word; word2.insert(word2.begin() + g, {t, m.labels[t].inv});
+            propose_window(g, g, g + 2, std::log(pdel / (1 - pdel) * M), MV_PAIR_INS);
+        } else {
+            if (qq < 2) { att[MV_PAIR_DEL]++; return; }
+            int j = Ri(qq - 1); if (word[j + 1] != m.labels[word[j]].inv) { att[MV_PAIR_DEL]++; return; }
+            word2 = word; word2.erase(word2.begin() + j, word2.begin() + j + 2);
+            propose_window(j, j + 2, j, std::log((1 - pdel) / pdel / M), MV_PAIR_DEL);
+        }
+    }
+    // Separated pair (v25 Sec. separated_pairs): c and cbar at positions j < k of the new word, uniform over the
+    // C(q+2,2) position pairs; deletion picks j < k uniformly among C(q,2) and requires (i_j, i_k) = (t, tbar).
+    void sep_pair_move() {
+        const double pdel = 0.5; int M = m.labels.size(), qq = q(); if (!M) return;
+        if (U() < 1 - pdel) {
+            int j = Ri(qq + 2), k = Ri(qq + 1); if (k >= j) k++; else std::swap(j, k);
+            int c = Ri(M); word2.clear(); word2.reserve(qq + 2);
+            word2.insert(word2.end(), word.begin(), word.begin() + j); word2.push_back(c);
+            word2.insert(word2.end(), word.begin() + j, word.begin() + k - 1); word2.push_back(m.labels[c].inv);
+            word2.insert(word2.end(), word.begin() + k - 1, word.end());
+            propose_window(j, k - 1, k + 1, std::log(pdel / (1 - pdel) * M), MV_SEP_INS);
+        } else {
+            if (qq < 2) { att[MV_SEP_DEL]++; return; }
+            int j = Ri(qq), k = Ri(qq - 1); if (k >= j) k++; else std::swap(j, k);
+            if (word[k] != m.labels[word[j]].inv) { att[MV_SEP_DEL]++; return; }
+            word2 = word; word2.erase(word2.begin() + k); word2.erase(word2.begin() + j);
+            propose_window(j, k + 1, k - 1, std::log((1 - pdel) / pdel / M), MV_SEP_DEL);
+        }
+    }
+    // subcycle replacement (v25 Sec. subcycle_replacement, Appendix template_completion)
+    static double log_norderings(const std::vector<int>& cnt) {
+        int s = 0; double l = 0; for (int c : cnt) { s += c; l -= std::lgamma(c + 1.0); } return l + std::lgamma(s + 1.0);
+    }
+    int tcount(const Templ& T, int t) const { for (auto& p : T.e) if (p.first == t) return p.second; return 0; }
+    int count_windows(const std::vector<int>& w, int r, const Templ& T, std::vector<int>* pos) const {
+        int qq = w.size(), N = 0;
+        if (r == 0) { if (pos) for (int g = 0; g <= qq; g++) pos->push_back(g); return qq + 1; }
+        int lab[64], cnt[64];
+        for (int j = 0; j + r <= qq; j++) {
+            int nl = 0; bool ok = true;
+            for (int k = 0; k < r && ok; k++) {
+                int t = w[j + k], i = 0; for (; i < nl; i++) if (lab[i] == t) break;
+                if (i == nl) { lab[nl] = t; cnt[nl] = 0; nl++; }
+                if (++cnt[i] > tcount(T, t)) ok = false;
+            }
+            if (ok) { N++; if (pos) pos->push_back(j); }
+        }
+        return N;
+    }
+    void subcycle_move() {
+        if (templ.empty()) return;
+        int a = Ri(templ.size()); const Templ& T = templ[a]; const Templ& Ti = templ[tinv[a]];
+        int ell = T.len, r = Ri(ell + 1);
+        std::vector<int> pos; int N = count_windows(word, r, T, &pos);
+        if (N == 0) { att[MV_SUB]++; return; }
+        int j = pos[Ri(N)];
+        std::vector<int> wc(T.e.size(), 0), ins, Tbar;
+        for (int k = 0; k < r; k++) for (size_t e = 0; e < T.e.size(); e++) if (T.e[e].first == word[j + k]) { wc[e]++; break; }
+        for (size_t e = 0; e < T.e.size(); e++) { int n = T.e[e].second - wc[e]; Tbar.push_back(n); for (int k = 0; k < n; k++) ins.push_back(m.labels[T.e[e].first].inv); }
+        std::shuffle(ins.begin(), ins.end(), rng);
+        word2.assign(word.begin(), word.begin() + j); word2.insert(word2.end(), ins.begin(), ins.end());
+        word2.insert(word2.end(), word.begin() + j + r, word.end());
+        int N2 = count_windows(word2, ell - r, Ti, nullptr);
+        double logR = std::log((double)N) + log_norderings(Tbar) - std::log((double)N2) - log_norderings(wc);
+        propose_window(j, j + r, j + ell - r, logR, MV_SUB);
+    }
+    // cycle re-rooting (block swap of the spin-1/2 code): root -> z_k, word rotated by k; one kernel node changes
+    void rerooted(int k) {   // fill candidate for rotation by k (closed word)
+        int qq = q(); word2.resize(qq); S2.resize(S.size()); En2.resize(qq + 1); A2.resize(qq);
+        for (int i = 0; i < qq; i++) { word2[i] = word[(i + k) % qq]; A2[i] = A[(i + k) % qq]; }
+        for (int i = 0; i <= qq; i++) { int o = (i + k) % qq; std::copy(&S[(size_t)o * nc], &S[(size_t)o * nc] + nc, &S2[(size_t)i * nc]); En2[i] = En[o]; }
+        closed2 = true;
+    }
+    void reroot_move() {
+        int qq = q(); if (qq < 2) return;
+        int k = 1 + Ri(qq - 1); att[MV_REROOT]++;
+        rerooted(k); std::vector<int> r2(st(k), st(k) + nc);
+        double lg2 = kprop({En[0]}, {En[k]}, En2);
+        finish(r2, lg2, 0.0, MV_REROOT, true);
+    }
+    // heat-bath re-rooting: new root k in 0..q-1 with probability proportional to d[R, u_k] (R = nodes 0..q-1)
+    void reroot_hb_move() {
+        int qq = q(); if (qq < 2) return; att[MV_REROOT_HB]++;
+        double u0 = -beta * En[0]; std::map<double, double> val;
+        if (use_opitz) {        // weight of root k: e^{-beta[E_0..E_{q-1}, E_k]}, relative to the current one
+            std::vector<double> Ex(En.begin(), En.end());
+            for (int k = 0; k < qq; k++) {
+                double uk = -beta * En[k]; if (val.count(uk)) continue;
+                if (uk == u0) { val[uk] = 1.0; continue; }
+                Ex[qq] = En[k]; val[uk] = std::exp(logG_opitz(Ex) - logG);
+            }
+        } else {
+        ensure_K(); int n = K->CurrentLength - 1;
+        for (int k = 0; k < qq; k++) {
+            double uk = -beta * En[k]; if (val.count(uk)) continue;
+            if (uk == u0) { val[uk] = 1.0; continue; }
+            K->AddElement(uk); double r = (uk - u0) * (K->divdiffs[n + 1] / K->divdiffs[n]).get_double() / (n + 1); K->RemoveElement();
+            val[uk] = std::max(0.0, 1.0 + r);
+        }
+        }
+        std::vector<double> p(qq); double tot = 0; for (int k = 0; k < qq; k++) { p[k] = val[-beta * En[k]]; tot += p[k]; }
+        double x = U() * tot; int k = 0; for (; k < qq - 1; k++) { x -= p[k]; if (x < 0) break; }
+        if (k == 0) { acc[MV_REROOT_HB]++; return; }
+        rerooted(k); std::vector<int> r2(st(k), st(k) + nc);
+        word.swap(word2); S.swap(S2); En.swap(En2); A.swap(A2); root = r2;
+        if (use_opitz) { logG = logG_opitz(En); kstale = true; }
+        else { if (!K->RemoveValue(u0)) die("reroot_hb: value not found"); K->AddElement(-beta * En[0]); logG = logG_of(K); }
+        logW = logW_of(logAmp, logG, q(), closed);
+        acc[MV_REROOT_HB]++;
+    }
+    // inner-loop reversal (targeted proposal): exact for |w|, changes the phase
+    void reversal_move() {
+        int qq = q(); if (qq < 2) return;
+        int a = Ri(qq + 1); std::vector<int> P;
+        for (int k = 0; k <= qq; k++) if (k != a && same_state(a, k)) P.push_back(k);
+        if (P.empty()) { att[MV_REV]++; return; }
+        int b = P[Ri(P.size())]; if (a > b) std::swap(a, b);
+        if (b - a < 2) { att[MV_REV]++; return; }
+        word2 = word; for (int k = 0; k < b - a; k++) word2[a + k] = m.labels[word[b - 1 - k]].inv;
+        propose_window(a, b, b, 0.0, MV_REV);
+    }
+    // segment exchange (equal- or opposite-oriented): exact for |w|
+    void exchange_move() {
+        int qq = q(); if (qq < 2) return;
+        std::vector<int> slots(qq + 2); for (int i = 0; i < qq + 2; i++) slots[i] = i;
+        for (int i = 0; i < 4; i++) std::swap(slots[i], slots[i + Ri(qq + 2 - i)]);
+        std::vector<int> bars(slots.begin(), slots.begin() + 4); std::sort(bars.begin(), bars.end());
+        int pA = bars[0], pS1 = bars[1] - bars[0], pB = bars[2] - bars[1] - 1, pS2 = bars[3] - bars[2];
+        int s1a = pA, s1b = pA + pS1, s2a = s1b + pB, s2b = s2a + pS2;
+        bool opp = U() < 0.5; int id = opp ? MV_EXCH_OPP : MV_EXCH_EQ;
+        std::vector<int> Aw(word.begin(), word.begin() + s1a), S1(word.begin() + s1a, word.begin() + s1b),
+            Bm(word.begin() + s1b, word.begin() + s2a), S2s(word.begin() + s2a, word.begin() + s2b), Cc(word.begin() + s2b, word.end());
+        if (!opp) {
+            if (!(same_state(s1a, s2a) && same_state(s1b, s2b)) || S1 == S2s) { att[id]++; return; }
+        } else {
+            if (!(same_state(s1a, s2b) && same_state(s1b, s2a))) { att[id]++; return; }
+            auto inv = [&](const std::vector<int>& X) { std::vector<int> R; for (int k = (int)X.size() - 1; k >= 0; k--) R.push_back(m.labels[X[k]].inv); return R; };
+            std::vector<int> a1 = inv(S2s), a2 = inv(S1); S2s = a1; S1 = a2;
+        }
+        word2 = Aw; word2.insert(word2.end(), S2s.begin(), S2s.end()); word2.insert(word2.end(), Bm.begin(), Bm.end());
+        word2.insert(word2.end(), S1.begin(), S1.end()); word2.insert(word2.end(), Cc.begin(), Cc.end());
+        if (s2b - s1a < 1) { att[id]++; return; }
+        propose_window(s1a, s2b, s2b, 0.0, id);
+    }
+    // worm: append / retract at the head of the word; the open sector carries the factor mu
+    void worm_move() {
+        int M = m.labels.size(), qq = q(); if (!M) return;
+        if (U() < 0.5) {
+            att[MV_WORM_APP]++;
+            int t = Ri(M); const int* zq = st(qq); cplx d = m.amp(t, zq); if (std::abs(d) < 1e-14) return;
+            word2 = word; word2.push_back(t);
+            S2 = S; S2.resize((size_t)(qq + 2) * nc); int* nx = &S2[(size_t)(qq + 1) * nc]; std::copy(zq, zq + nc, nx); m.apply(t, nx);
+            En2 = En; En2.push_back(m.E(nx)); A2 = A; A2.push_back(d); closed2 = closed_of(S2, qq + 1);
+            double lg2 = kprop({}, {En2.back()}, En2);
+            finish(root, lg2, std::log((double)M), MV_WORM_APP, false);
+        } else {
+            att[MV_WORM_RET]++; if (qq == 0) return;
+            word2 = word; word2.pop_back(); S2.assign(S.begin(), S.end() - nc); En2.assign(En.begin(), En.end() - 1);
+            A2.assign(A.begin(), A.end() - 1); closed2 = closed_of(S2, qq - 1);
+            double lg2 = kprop({En.back()}, {}, En2);
+            finish(root, lg2, -std::log((double)M), MV_WORM_RET, false);
+        }
+    }
+    // open-word rotation (v25 Sec. open_rotation); a null step on closed words
+    void rotate_move() {
+        int qq = q(); if (qq < 1 || closed) return;
+        if (U() < 0.5) {
+            att[MV_ROT_ADV]++;
+            int t = word[0]; const int* zq = st(qq); cplx d = m.amp(t, zq); if (std::abs(d) < 1e-14) return;
+            word2.assign(word.begin() + 1, word.end()); word2.push_back(t);
+            S2.assign(S.begin() + nc, S.end()); S2.resize((size_t)(qq + 1) * nc); int* nx = &S2[(size_t)qq * nc];
+            std::copy(zq, zq + nc, nx); m.apply(t, nx);
+            En2.assign(En.begin() + 1, En.end()); En2.push_back(m.E(nx));
+            A2.assign(A.begin() + 1, A.end()); A2.push_back(d); closed2 = closed_of(S2, qq);
+            std::vector<int> r2(st(1), st(1) + nc);
+            double lg2 = kprop({En[0]}, {En2.back()}, En2);
+            finish(r2, lg2, 0.0, MV_ROT_ADV, true);
+        } else {
+            att[MV_ROT_RET]++;
+            int t = word[qq - 1]; std::vector<int> r2 = root; m.apply(m.labels[t].inv, &r2[0]);
+            if (!m.in_domain(&r2[0])) return;
+            cplx d = m.amp(t, &r2[0]); if (std::abs(d) < 1e-14) return;
+            word2.clear(); word2.push_back(t); word2.insert(word2.end(), word.begin(), word.end() - 1);
+            S2.resize((size_t)(qq + 1) * nc); std::copy(r2.begin(), r2.end(), S2.begin()); std::copy(S.begin(), S.end() - nc, S2.begin() + nc);
+            En2.resize(qq + 1); En2[0] = m.E(&r2[0]); std::copy(En.begin(), En.end() - 1, En2.begin() + 1);
+            A2.resize(qq); A2[0] = d; std::copy(A.begin(), A.end() - 1, A2.begin() + 1); closed2 = closed_of(S2, qq);
+            double lg2 = kprop({En[qq]}, {En2[0]}, En2);
+            finish(r2, lg2, 0.0, MV_ROT_RET, true);
+        }
+    }
+
+    // ------------------------------------------------------------ relation-group refresh
+    // Labels are partitioned into groups (closed under inversion). One move deletes every occurrence of the labels of
+    // a group g from the word, draws new counts N'_i ~ Poisson(beta c_i) conditioned on sum_i N'_i v_i = d_g (the
+    // group's current net displacement, so closure is preserved for any partition), orders them uniformly at random
+    // and interleaves them into the remaining word s. Interleaving: 0 = uniform over positions; 1 = confluent, the
+    // law of uniformly placed events under the imaginary-time law of s, which is time-free:
+    //   P(gap counts k) = K! |F[nodes of s, node j repeated k_j + 1 times]| / (beta^K |F[nodes of s]|).
+    std::vector<std::vector<int>> groups; std::vector<int> group_of; std::vector<double> cref; int refresh_mode = 1;
+    long refresh_fail = 0;
+    void make_groups(const std::string& kind, int tmax) {
+        int M = m.labels.size(); std::vector<int> par(M); for (int i = 0; i < M; i++) par[i] = i;
+        std::function<int(int)> f = [&](int x) { return par[x] == x ? x : par[x] = f(par[x]); };
+        auto uni = [&](int a, int b) { par[f(a)] = f(b); };
+        for (int t = 0; t < M; t++) uni(t, m.labels[t].inv);
+        if (kind == "all") for (int t = 1; t < M; t++) uni(0, t);
+        else if (kind == "templates") {
+            std::vector<Templ> T; std::vector<int> Ti; m.make_templates(tmax, T, Ti);
+            for (auto& x : T) for (auto& e : x.e) uni(x.e[0].first, e.first);
+        } else if (kind != "labels") die("--groups labels|templates|all");
+        std::map<int, int> id; group_of.assign(M, -1);
+        for (int t = 0; t < M; t++) { int r = f(t); if (!id.count(r)) { id[r] = groups.size(); groups.emplace_back(); } group_of[t] = id[r]; groups[id[r]].push_back(t); }
+        // reference rates c_t: rms of |d_t(z)| over random states where it is nonzero (any positive value is valid)
+        std::mt19937_64 r2(99); std::vector<int> z; cref.assign(M, 1.0);
+        for (int t = 0; t < M; t++) { double s2 = 0; int n = 0;
+            for (int k = 0; k < 400; k++) { m.random_state(r2, z); double a = std::abs(m.amp(t, &z[0])); if (a > 1e-14) { s2 += a * a; n++; } }
+            if (n) cref[t] = std::sqrt(s2 / n); }
+    }
+    Disp gdisp(const std::vector<int>& lab, const std::vector<int>& cnt) const {
+        std::map<int, int> acc; for (size_t i = 0; i < lab.size(); i++) for (auto& d : m.labels[lab[i]].disp) acc[d.first] += cnt[i] * d.second;
+        return m.dnorm(acc);
+    }
+    // log|F_beta| over the nodes of s with node j repeated k_j + 1 times
+    double lconf(const std::vector<double>& Es, const std::vector<int>& k) {
+        std::vector<double> x; for (size_t j = 0; j < Es.size(); j++) for (int r = 0; r <= k[j]; r++) x.push_back(Es[j]);
+        return log_dd(&x[0], x.size(), beta, OW);
+    }
+    void refresh_move() {
+        att[MV_REFRESH]++;
+        int g = Ri(groups.size()); const std::vector<int>& G = groups[g]; int qq = q();
+        std::vector<int> s, kold, N(G.size(), 0); s.reserve(qq);
+        int cur = 0;   // gap counts of the old group events relative to s
+        kold.assign(1, 0);
+        for (int i = 0; i < qq; i++) {
+            if (group_of[word[i]] == g) { kold.back()++; N[std::find(G.begin(), G.end(), word[i]) - G.begin()]++; }
+            else { s.push_back(word[i]); kold.push_back(0); }
+        }
+        (void)cur;
+        int qr = s.size(), K = qq - qr;
+        Disp d = gdisp(G, N);
+        // conditioned Poisson counts (capped rejection: a failed draw is a null move, and its probability depends only
+        // on d, which both directions share, so detailed balance holds)
+        std::vector<int> N2(G.size()); bool ok = false;
+        for (int tr = 0; tr < 2000 && !ok; tr++) {
+            for (size_t i = 0; i < G.size(); i++) N2[i] = std::poisson_distribution<int>(beta * cref[G[i]])(rng);
+            ok = gdisp(G, N2) == d;
+        }
+        if (!ok) { refresh_fail++; return; }
+        std::vector<int> ev; for (size_t i = 0; i < G.size(); i++) for (int r = 0; r < N2[i]; r++) ev.push_back(G[i]);
+        std::shuffle(ev.begin(), ev.end(), rng);
+        int K2 = ev.size(), q2 = qr + K2;
+        std::vector<int> knew(qr + 1, 0);
+        double logq_f = 0, logq_r = 0;
+        for (size_t i = 0; i < G.size(); i++) { double l = std::log(beta * cref[G[i]]); logq_f += N2[i] * l; logq_r += N[i] * l; }
+        if (refresh_mode == 0) {
+            std::vector<int> slots(q2); for (int i = 0; i < q2; i++) slots[i] = i;
+            for (int i = 0; i < K2; i++) std::swap(slots[i], slots[i + Ri(q2 - i)]);
+            std::vector<int> P(slots.begin(), slots.begin() + K2); std::sort(P.begin(), P.end());
+            for (int t = 0; t < K2; t++) knew[P[t] - t]++;
+            logq_f += -std::lgamma(q2 + 1.0); logq_r += -std::lgamma(qq + 1.0);
+        } else {
+            // energies of the nodes of s (states reached by applying the labels of s to the root)
+            std::vector<double> Es(qr + 1); std::vector<int> z = root; Es[0] = m.E(&z[0]);
+            for (int j = 0; j < qr; j++) { m.apply(s[j], &z[0]); if (!m.in_domain(&z[0])) { refresh_fail++; return; } Es[j + 1] = m.E(&z[0]); }
+            std::vector<double> dv; for (double e : Es) if (std::find(dv.begin(), dv.end(), e) == dv.end()) dv.push_back(e);
+            std::vector<double> conf(Es.begin(), Es.end());
+            for (int t = 0; t < K2; t++) {
+                std::vector<double> w(dv.size()); double mx = -INFINITY;
+                for (size_t c = 0; c < dv.size(); c++) { conf.push_back(dv[c]); w[c] = log_dd(&conf[0], conf.size(), beta, OW); conf.pop_back(); mx = std::max(mx, w[c]); }
+                double tot = 0;
+                for (size_t c = 0; c < dv.size(); c++) { double mult = 0; for (int j = 0; j <= qr; j++) if (Es[j] == dv[c]) mult += knew[j] + 1; w[c] = mult * std::exp(w[c] - mx); tot += w[c]; }
+                double x = U() * tot; size_t c = 0; for (; c + 1 < dv.size(); c++) { x -= w[c]; if (x < 0) break; }
+                double y = 0; for (int j = 0; j <= qr; j++) if (Es[j] == dv[c]) y += knew[j] + 1;
+                y *= U(); int j = 0; for (; j < qr; j++) if (Es[j] == dv[c]) { y -= knew[j] + 1; if (y < 0) break; }
+                if (Es[j] != dv[c]) { j = qr; while (Es[j] != dv[c]) j--; }
+                knew[j]++; conf.push_back(dv[c]);
+            }
+            logq_f += lconf(Es, knew) - K2 * lbeta; logq_r += lconf(Es, kold) - K * lbeta;
+        }
+        word2.clear(); word2.reserve(q2); int e = 0;
+        for (int j = 0; j <= qr; j++) { for (int r = 0; r < knew[j]; r++) word2.push_back(ev[e++]); if (j < qr) word2.push_back(s[j]); }
+        if (!trace(root, word2, S2, En2, A2)) return;
+        closed2 = closed_of(S2, q2); if (!closed2) die("refresh broke closure");
+        double lg2 = kprop(En, En2, En2);
+        finish(root, lg2, logq_r - logq_f, MV_REFRESH, false);
+    }
+    std::vector<int> menu;
+    void make_menu() {
+        menu.clear();
+        if (mv.basis && !m.canonical && m.cons.empty()) menu.push_back(0);   // single-component moves break most constraints
+        if (mv.basislab) menu.push_back(1);
+        if (mv.swap) menu.push_back(2);
+        if (mv.pair) menu.push_back(3);
+        if (mv.sep) menu.push_back(4);
+        if (mv.sub && !templ.empty()) menu.push_back(5);
+        if (mv.reroot) menu.push_back(6);
+        if (mv.reroot_hb) menu.push_back(7);
+        if (mv.rev) menu.push_back(8);
+        if (mv.exch) menu.push_back(9);
+        if (mv.worm) { menu.push_back(10); menu.push_back(10); }
+        if (mv.rot) menu.push_back(11);
+        if (mv.refresh && !groups.empty()) menu.push_back(12);
+        if (menu.empty()) die("no moves enabled");
+    }
+    void step() {
+        int x = menu[Ri(menu.size())];
+        if (x == 11) { rotate_move(); return; }
+        if (!closed && x != 10) return;
+        switch (x) {
+            case 0: basis_comp(); break; case 1: basis_label(); break; case 2: swap_move(); break; case 3: pair_move(); break;
+            case 4: sep_pair_move(); break; case 5: subcycle_move(); break; case 6: reroot_move(); break; case 7: reroot_hb_move(); break;
+            case 8: reversal_move(); break; case 9: exchange_move(); break; case 10: worm_move(); break; case 12: refresh_move(); break;
+        }
+    }
+    // consistency check: recompute everything from scratch and compare with the incremental bookkeeping
+    double check() {
+        std::vector<int> Sx; std::vector<double> Ex; std::vector<cplx> Ax;
+        if (!trace(root, word, Sx, Ex, Ax)) return 1e300;
+        double la; cplx ph; amp_sums(Ax, la, ph);
+        divdiff D(64, 8); kbuild(&D, Ex); double lg = logG_of(&D);
+        double dev = std::fabs(la + lg - logAmp - logG) / std::max(1.0, std::fabs(la + lg));
+        if (Sx != S || Ex != En) dev = std::max(dev, 1.0);
+        dev = std::max(dev, std::abs(ph - phAmp));
+        if (closed != closed_of(Sx, q())) dev = std::max(dev, 1.0);
+        return dev;
+    }
+};

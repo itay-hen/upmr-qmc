@@ -1,0 +1,150 @@
+# upmr — general UPMR quantum Monte Carlo
+
+`upmr` is a generalization of the spin-1/2 PMR-QMC code (`fidsus_pmrqmc`: Barash, Babakhani, Hen 2023, with the
+fidelity-susceptibility extensions) to the general closed-walk framework of *QMC of everything* (v25).
+It works for any Hamiltonian built from fermion modes, spins/qudits of any dimension and bosons, with complex
+coefficients, and implements every update of v25.
+
+| | spin-1/2 code | `upmr` |
+|---|---|---|
+| degrees of freedom | qubits | fermions (Jordan–Wigner), spin-S / d-level qudits, bosons, mixed |
+| off-diagonal structure | Pauli X-strings, GF(2) | displacement labels with mixed moduli (Z_2, Z_d, Z) |
+| cycles | GF(2) null space | relation templates of 3–4 labels + worm |
+| divided differences | Gupta–Barash–Hen incremental algorithm (`divdiff.hpp`) | the same algorithm, used incrementally across moves |
+| compile step | `prepare.cpp` writes `hamiltonian.hpp`, recompile per model | no recompilation: the model is read at run time |
+| input | `H.txt` Pauli strings | `H.txt` Pauli strings (same format) **or** a general spec file |
+
+## Build
+
+```bash
+make
+```
+
+## Input
+
+**Pauli format (same as the spin-1/2 code).** Each line is `coef  i P  j P ...` with 1-based qubit indices and
+`P` in `X Y Z`:
+
+```bash
+./upmr --pauli H.txt --pobs O=O.txt --beta 2 --fidsus O
+```
+
+**General spec format** (also read by `../upmr_gen`, written by `../gen_models.py`):
+
+```
+comp F            # fermion mode (Jordan–Wigner order = order of the F lines)
+comp S 3          # spin-1 (d = 3); local value v = 0..d-1, S^z = v - S
+comp B 8          # boson mode, n = 0..8
+canonical 1       # optional: keep the fermion number of the root fixed
+root 1 0 1 0      # optional: initial basis state
+term TAG re im k  op c  op c ...     # Hamiltonian term coef * op op ... (acts right to left)
+obs  NAME re k  op c ...            # observable term (real coefficient); obsc NAME re im k ... for complex
+conserve NAME re k op c ...         # diagonal quantity that root moves must preserve (e.g. Gauss law)
+```
+
+Operators: fermions `cd c n`; spins `Sp Sm Sz`, plus Pauli `X Y Z` for `S 2`; bosons `bd b nb`; `K:a:b` = |a><b|
+on any spin/qudit or boson component (so any local operator can be written). Observables may be off-diagonal.
+The observables `Hdiag` and `Hoff` (diagonal and off-diagonal parts of H) are always defined.
+
+## Moves
+
+`--moves` takes a comma list (default `basis,basislab,swap,pair,sep,reroot,sub,worm`; `all` = everything):
+
+| name | v25 update | spin-1/2 code |
+|---|---|---|
+| `basis` | basis-state modification (one component ±1) | spin flip |
+| `basislab` | root shifted by a label displacement | — |
+| `swap` | local swap | swap of Sq[m], Sq[m+1] |
+| `pair` | adjacent pair insertion/deletion | insertion/deletion of Sq[m]=Sq[m+1] |
+| `sep` | separated pair insertion/deletion (kink pair) | — |
+| `sub` | subcycle replacement with relation templates (`--tmax 3|4`) | fundamental cycle completion |
+| `reroot` | cycle re-rooting, Metropolis | block swap |
+| `reroot_hb` | cycle re-rooting, exact heat bath | — |
+| `reversal` | inner-loop reversal (targeted) | — |
+| `exchange` | segment exchange, equal- and opposite-oriented | — |
+| `worm` | worm append/retract, multiplier `--mu` (default: tuned during thermalization) | — |
+| `rotate` | open-word rotation | — |
+| `refresh` | relation-group refresh (proposed addition to v25, see below) | — |
+
+The worm (with basis moves) guarantees irreducibility; relation templates speed up mixing along short relations.
+
+### Relation-group refresh
+
+`refresh` deletes every occurrence of the labels of one group, draws new counts N'_i ~ Poisson(β c_i) conditioned on
+the group's *current* net displacement (so any partition is valid, not only closure-splitting ones), orders them
+uniformly and interleaves them into the remaining word. `--groups labels` (each label with its inverse),
+`templates` (union of relation templates up to `--tmax`) or `all`. `--interleave uniform` places the new events
+uniformly; `--interleave confluent` uses the law of uniformly placed events under the imaginary-time law of the
+remaining word, which needs no times: P(k) = K! |F[nodes of s, node j repeated k_j+1 times]| / (β^K |F[nodes of s]|),
+sampled one event at a time. c_i is the rms of |d_i(z)| over random states.
+
+Tests: exact bookkeeping (`--check`), agreement with ED on five models in all four variants (including refresh
+without the worm, which is irreducible there), and two benchmarks:
+
+| model | result |
+|---|---|
+| TFIM chain N = 12, β = 2, per-label groups | energy efficiency 2.1× (uniform) and 1.5× (confluent) over the default local set; τ_int(E) 9.6 → 3.9 → 2.8; acceptance 51% / 54% |
+| XX ring N = 8 with fields, β = 4, one group (the ring) | fixes the parity-sector trapping of template moves (⟨∏X⟩ 0.165 ± 0.014 without, ED 0.263), but accepts 0.8% and is ~6× less efficient than the worm |
+
+Large groups fail: when a group has many labels the conditioned draw rarely closes (the 30-label flux ring hits the
+2000-try cap, and refresh becomes a null move). Keep groups to a few labels.
+
+## Observables
+
+Always reported: `E`, `E2`, `Cv`, `q`, `Ediag`, `H_<tag>` (energy of each off-diagonal term class), the average
+sign, and every observable (`NAME`, plus `NAME_root` with the root-only estimator; both are exact).
+
+| option | quantity |
+|---|---|
+| `--corr A:B --tau t1,t2` | C_AB(τ) = Tr[e^{-(β-τ)H} A e^{-τH} B]/Z (τ = 0 gives ⟨AB⟩) |
+| `--chi A:B` | ∫₀^β C_AB(τ) dτ |
+| `--fidsus A` | fidelity susceptibility of H = H₀ + λA: ∫₀^{β/2} τ [C_AA(τ) − ⟨A⟩²] dτ (also prints `J[A]` = ∫₀^{β/2} τ C_AA) |
+
+Off-diagonal observable terms are estimated by replacing Hamiltonian hops with the observable ("tails": every
+ordering of a multiset of Hamiltonian labels with the same total displacement, normalized by the number of
+supported orderings). Tails of up to 4 labels and families of several tails are found automatically so that every
+state where the observable acts is covered; a warning is printed if some term remains unreachable. `--chi` and
+`--fidsus` need observables reached through single Hamiltonian labels (true whenever the perturbation is a term
+of H); `--corr` works with any tails. `--corr-every N` measures correlators every N sweeps.
+
+Errors are jackknife errors over `--bins` bins of ratio estimators ⟨sX⟩/⟨s⟩. Run independent seeds to check
+them for long-autocorrelation observables.
+
+## Weight evaluation and performance
+
+Every proposal is evaluated from scratch with a double-precision balanced Opitz kernel (`opitz.hpp`), which is
+cheap and fully vectorizable; equal-time measurements use the same kernel (one divided difference per needed
+quantity). The Gupta–Barash–Hen extended-range engine (`divdiff.hpp`) is used for correlator prefix arrays and is
+available for the chain with `--kernel gbh` (incremental adds/removals). Both agree to ~1e-13 for q ≤ 500 and
+β·spread ≤ 8000 (`tests/kernel_opitz.cpp`); the double kernel keeps its running sum on a separate logarithmic scale,
+which fixes the overflow of `../edd.h` at β·spread of several hundred.
+
+Moves recompute only the states, energies and amplitudes inside the changed window.
+
+| benchmark (single core) | ms per sweep / efficiency |
+|---|---|
+| U(1) QLM, L = 16, β = 4 | `upmr` 0.21 ms, `upmr_gen` 0.71 ms, `upmr --kernel gbh` 1.4 ms |
+| TFIM chain N = 12, β = 2, energy | `upmr` 37× higher 1/(σ²·t_CPU) than the spin-1/2 PMR-QMC code |
+
+## Tests (`tests/`)
+
+* `ed.py` — exact diagonalization from the same input files, written independently of the C++ amplitude code
+  (explicit Kronecker products and Jordan–Wigner strings).
+* `compare.py enum L -- ARGS` — exact sums over all closed configurations with q ≤ L (`--enumerate L`) against ED.
+  This tests every estimator without Monte Carlo noise.
+* `run_mc_tests.py` — every move added on its own to an ergodic base, on six models (qubits with XX/YY/XY terms,
+  a fermion/spin-1/boson model with complex hopping, the three-label spin–boson model, a flux-π Hubbard ring
+  with a spin-1 and a boson, a spin–boson pair, and the U(1) quantum link model), against ED, several seeds.
+* `--check N` — every N steps, recompute the weight from scratch and compare with the incremental bookkeeping.
+* `kernel_check.cpp`, `kernel_extreme.cpp`, `kernel_opitz.cpp` — the two kernels against each other, against `edd.h` and against
+  60-digit arithmetic.
+
+## Files
+
+`model.hpp` (components, operators, labels, templates, observable tails), `sampler.hpp` (configuration, moves,
+incremental kernel), `measure.hpp` (estimators), `upmr.cpp` (driver), `opitz.hpp` (double-precision kernel), `divdiff.hpp` (Gupta–Barash–Hen divided
+differences, CC BY 4.0, with small additions), `edd.h` (balanced Opitz kernel, used by the tests).
+
+## License
+
+MIT (see `../LICENSE`), except `divdiff.hpp`, which is CC BY 4.0 (see its header).

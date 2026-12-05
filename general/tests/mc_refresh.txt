@@ -1,0 +1,166 @@
+tfim3    rf_unif     seed 1:  27 quantities, max |z| 2.99 (q: 3.84783+-0.03140 vs ED 3.75381)  ms/sweep 0.0414
+tfim3    rf_unif     seed 2:  27 quantities, max |z| 1.19 (C[Om,Hdiag](0): 0.30768+-0.04460 vs ED 0.25466)  ms/sweep 0.0469
+tfim3    rf_unif     seed 3:  27 quantities, max |z| 1.82 (Om_root: 0.48067+-0.02650 vs ED 0.43239)  ms/sweep 0.0390
+tfim3    rf_unif     seed 4:  27 quantities, max |z| 2.06 (C[Om,Hdiag](1.3): -0.63735+-0.03600 vs ED -0.56333)  ms/sweep 0.0502
+tfim3    rf_conf     seed 1:  27 quantities, max |z| 1.96 (C[Om,Hdiag](1.3): -0.48706+-0.03890 vs ED -0.56333)  ms/sweep 0.0452
+tfim3    rf_conf     seed 2:  27 quantities, max |z| 2.13 (C[Om,Hdiag](0): 0.14298+-0.05240 vs ED 0.25466)  ms/sweep 0.0424
+tfim3    rf_conf     seed 3:  27 quantities, max |z| 2.44 (E: -3.68735+-0.01030 vs ED -3.71250)  ms/sweep 0.0470
+tfim3    rf_conf     seed 4:  27 quantities, max |z| 2.39 (fidsus[Ox]: 0.40432+-0.02710 vs ED 0.33963)  ms/sweep 0.0450
+tfim3    rf_conf_tpl seed 1:  27 quantities, max |z| 2.04 (C[Ox,Ox](0): 5.69075+-0.09970 vs ED 5.89430)  ms/sweep 0.0412
+tfim3    rf_conf_tpl seed 2:  27 quantities, max |z| 1.99 (C[Om,Hdiag](0.5): -0.41421+-0.03960 vs ED -0.49283)  ms/sweep 0.0509
+tfim3    rf_conf_tpl seed 3:  27 quantities, max |z| 3.05 (H_XX: -0.18271+-0.00252 vs ED -0.17503)  ms/sweep 0.0491
+tfim3    rf_conf_tpl seed 4:  27 quantities, max |z| 1.89 (fidsus[Ox]: 0.39807+-0.03090 vs ED 0.33963)  ms/sweep 0.0384
+tfim3    rf_noworm   seed 1:  27 quantities, max |z| 2.07 (fidsus[Ox]: 0.38197+-0.02050 vs ED 0.33963)  ms/sweep 0.0958
+tfim3    rf_noworm   seed 2:  27 quantities, max |z| 1.40 (Om_root: 0.41414+-0.01300 vs ED 0.43239)  ms/sweep 0.0953
+tfim3    rf_noworm   seed 3:  27 quantities, max |z| 1.94 (H_YY: 0.01961+-0.00125 vs ED 0.01719)  ms/sweep 0.0952
+tfim3    rf_noworm   seed 4:  27 quantities, max |z| 2.27 (C[Om,Hdiag](0): 0.19701+-0.02540 vs ED 0.25466)  ms/sweep 0.0972
+mixed    rf_unif     seed 1:  35 quantities, max |z| 2.11 (chi[hopx,sz]: 0.13634+-0.01660 vs ED 0.10133)  ms/sweep 0.0229
+mixed    rf_unif     seed 2:  35 quantities, max |z| 1.83 (E: -0.85308+-0.00991 vs ED -0.83490)  ms/sweep 0.0207
+mixed    rf_unif     seed 3:  35 quantities, max |z| 2.47 (J[SxSx]: 5.72407+-0.06320 vs ED 5.56824)  ms/sweep 0.0304
+mixed    rf_unif     seed 4:  35 quantities, max |z| 2.16 (J[SxSx]: 5.69896+-0.06050 vs ED 5.56824)  ms/sweep 0.0286
+mixed    rf_conf     seed 1:  35 quantities, max |z| 2.65 (n0: 0.50369+-0.00314 vs ED 0.51200)  ms/sweep 0.0222
+mixed    rf_conf     seed 2:  35 quantities, max |z| 2.99 (C[sz,x](0): -0.38651+-0.03880 vs ED -0.27039)  ms/sweep 0.0244
+mixed    rf_conf     seed 3:  35 quantities, max |z| 2.09 (SxSx_root: 2.80207+-0.01930 vs ED 2.84241)  ms/sweep 0.0216
+mixed    rf_conf     seed 4:  35 quantities, max |z| 2.55 (C[sz,x](0): -0.17707+-0.03660 vs ED -0.27039)  ms/sweep 0.0252
+mixed    rf_conf_tpl seed 1:  35 quantities, max |z| 2.07 (fidsus[hopx]: 0.14928+-0.00823 vs ED 0.16635)  ms/sweep 0.0290
+mixed    rf_conf_tpl seed 2:  35 quantities, max |z| 1.57 (two: 0.39408+-0.01530 vs ED 0.37010)  ms/sweep 0.0238
+mixed    rf_conf_tpl seed 3:  35 quantities, max |z| 2.94 (E2: 1.10537+-0.02100 vs ED 1.16701)  ms/sweep 0.0277
+mixed    rf_conf_tpl seed 4:  35 quantities, max |z| 1.74 (Cv: 1.77426+-0.06080 vs ED 1.87985)  ms/sweep 0.0172
+mixed    rf_noworm   seed 1:  35 quantities, max |z| 2.23 (H_g: -0.08505+-0.00176 vs ED -0.08112)  ms/sweep 0.0549
+mixed    rf_noworm   seed 2:  35 quantities, max |z| 1.72 (Cv: 1.81815+-0.03580 vs ED 1.87985)  ms/sweep 0.0528
+mixed    rf_noworm   seed 3:  35 quantities, max |z| 1.91 (n0: 0.51559+-0.00188 vs ED 0.51200)  ms/sweep 0.0515
+mixed    rf_noworm   seed 4:  35 quantities, max |z| 1.55 (SxSx: 2.86188+-0.01260 vs ED 2.84241)  ms/sweep 0.0531
+h3       rf_unif     seed 1:  16 quantities, max |z| 1.74 (Hdiag_root: 0.74125+-0.01840 vs ED 0.70925)  ms/sweep 0.0061
+h3       rf_unif     seed 2:  16 quantities, max |z| 1.61 (Hoff_root: -1.94355+-0.02500 vs ED -1.90328)  ms/sweep 0.0056
+h3       rf_unif     seed 3:  16 quantities, max |z| 1.24 (H_h: -0.43009+-0.00407 vs ED -0.43512)  ms/sweep 0.0049
+h3       rf_unif     seed 4:  16 quantities, max |z| 1.97 (Cv: 0.91478+-0.05040 vs ED 1.01399)  ms/sweep 0.0055
+h3       rf_conf     seed 1:  16 quantities, max |z| 1.78 (n_root: 0.91659+-0.01630 vs ED 0.88764)  ms/sweep 0.0098
+h3       rf_conf     seed 2:  16 quantities, max |z| 1.16 (sz: -0.36066+-0.00335 vs ED -0.35678)  ms/sweep 0.0093
+h3       rf_conf     seed 3:  16 quantities, max |z| 1.35 (E: -1.18244+-0.00856 vs ED -1.19403)  ms/sweep 0.0080
+h3       rf_conf     seed 4:  16 quantities, max |z| 1.53 (E: -1.20817+-0.00926 vs ED -1.19403)  ms/sweep 0.0089
+h3       rf_conf_tpl seed 1:  16 quantities, max |z| 2.28 (H_h: -0.42423+-0.00478 vs ED -0.43512)  ms/sweep 0.0112
+h3       rf_conf_tpl seed 2:  16 quantities, max |z| 2.00 (Cv: 0.90225+-0.05590 vs ED 1.01399)  ms/sweep 0.0096
+h3       rf_conf_tpl seed 3:  16 quantities, max |z| 1.15 (H_coup: -0.99428+-0.01690 vs ED -0.97487)  ms/sweep 0.0097
+h3       rf_conf_tpl seed 4:  16 quantities, max |z| 1.43 (H_coup: -0.99175+-0.01180 vs ED -0.97487)  ms/sweep 0.0135
+h3       rf_noworm   seed 1:  16 quantities, max |z| 1.71 (Cv: 1.08886+-0.04370 vs ED 1.01399)  ms/sweep 0.0282
+h3       rf_noworm   seed 2:  16 quantities, max |z| 1.72 (Cv: 0.90176+-0.06510 vs ED 1.01399)  ms/sweep 0.0278
+h3       rf_noworm   seed 3:  16 quantities, max |z| 1.88 (Cv: 1.13373+-0.06360 vs ED 1.01399)  ms/sweep 0.0281
+h3       rf_noworm   seed 4:  16 quantities, max |z| 1.20 (n_root: 0.86213+-0.02130 vs ED 0.88764)  ms/sweep 0.0276
+ring_pi  rf_unif     seed 1:  21 quantities, max |z| 5.28 (docc_root: 0.35429+-0.06860 vs ED 0.71654)  ms/sweep 0.1091
+ring_pi  rf_unif     seed 2:  20 quantities, max |z| 287.98 (H_Kflip: -1.08946+-0.00334 vs ED -0.12759)  ms/sweep 0.1107
+ring_pi  rf_unif     seed 3:  21 quantities, max |z| 2.07 (SzSz0: -0.05055+-0.00667 vs ED -0.03673)  ms/sweep 0.0895
+ring_pi  rf_unif     seed 4:  21 quantities, max |z| 2.27 (Sz2_root: 0.39406+-0.01830 vs ED 0.43563)  ms/sweep 0.0809
+ring_pi  rf_conf     seed 1:  21 quantities, max |z| 3.02 (Sz2: 0.44591+-0.00340 vs ED 0.43563)  ms/sweep 0.1230
+ring_pi  rf_conf     seed 2:  21 quantities, max |z| 2.31 (SzSz0_root: -0.05858+-0.00946 vs ED -0.03673)  ms/sweep 0.2133
+ring_pi  rf_conf     seed 3:  21 quantities, max |z| 10.71 (Cv: -2.50215+-0.39700 vs ED 1.75106)  ms/sweep 0.3220
+ring_pi  rf_conf     seed 4:  21 quantities, max |z| 2.16 (SzSz0_root: -0.02619+-0.00487 vs ED -0.03673)  ms/sweep 0.1926
+ring_pi  rf_conf_tpl seed 1:  21 quantities, max |z| 10.72 (Hdiag_root: 8.28098+-0.19700 vs ED 6.16999)  ms/sweep 69.9672
+ring_pi  rf_conf_tpl seed 2:  21 quantities, max |z| 1.52 (SzSz0_root: -0.02416+-0.00825 vs ED -0.03673)  ms/sweep 4.6894
+ring_pi  rf_conf_tpl seed 3:  21 quantities, max |z| 1.98 (H_ssh: -5.92530+-0.20700 vs ED -5.51458)  ms/sweep 6.0945
+ring_pi  rf_conf_tpl seed 4:  20 quantities, max |z| 141.35 (Hdiag_root: 10.50938+-0.03070 vs ED 6.16999)  ms/sweep 71.4287
+ring_pi  rf_noworm   seed 1:  21 quantities, max |z| 142.08 (E2: 6.95609+-0.18000 vs ED 32.53029)  ms/sweep 69.0128
+ring_pi  rf_noworm   seed 2:  21 quantities, max |z| 154.00 (E2: 6.96582+-0.16600 vs ED 32.53029)  ms/sweep 68.2185
+ring_pi  rf_noworm   seed 3:  21 quantities, max |z| 158.83 (E2: 6.79982+-0.16200 vs ED 32.53029)  ms/sweep 68.2002
+ring_pi  rf_noworm   seed 4:  21 quantities, max |z| 128.75 (E2: 7.16560+-0.19700 vs ED 32.53029)  ms/sweep 68.2535
+sb       rf_unif     seed 1:  16 quantities, max |z| 1.74 (sz_root: -0.65799+-0.00568 vs ED -0.64810)  ms/sweep 0.0090
+sb       rf_unif     seed 2:  16 quantities, max |z| 0.72 (sz: -0.65188+-0.00529 vs ED -0.64810)  ms/sweep 0.0056
+sb       rf_unif     seed 3:  16 quantities, max |z| 1.64 (E2: 0.40378+-0.00245 vs ED 0.39976)  ms/sweep 0.0105
+sb       rf_unif     seed 4:  16 quantities, max |z| 1.06 (Cv: 0.72921+-0.02370 vs ED 0.70414)  ms/sweep 0.0075
+sb       rf_conf     seed 1:  16 quantities, max |z| 0.89 (fidsus[sz]: 0.22399+-0.00290 vs ED 0.22657)  ms/sweep 0.0125
+sb       rf_conf     seed 2:  16 quantities, max |z| 2.45 (fidsus[sz]: 0.21889+-0.00314 vs ED 0.22657)  ms/sweep 0.0101
+sb       rf_conf     seed 3:  16 quantities, max |z| 1.98 (sz: -0.63957+-0.00431 vs ED -0.64810)  ms/sweep 0.0077
+sb       rf_conf     seed 4:  16 quantities, max |z| 1.85 (Cv: 0.67142+-0.01770 vs ED 0.70414)  ms/sweep 0.0136
+sb       rf_conf_tpl seed 1:  16 quantities, max |z| 0.89 (fidsus[sz]: 0.22399+-0.00290 vs ED 0.22657)  ms/sweep 0.0128
+sb       rf_conf_tpl seed 2:  16 quantities, max |z| 2.45 (fidsus[sz]: 0.21889+-0.00314 vs ED 0.22657)  ms/sweep 0.0104
+sb       rf_conf_tpl seed 3:  16 quantities, max |z| 1.98 (sz: -0.63957+-0.00431 vs ED -0.64810)  ms/sweep 0.0078
+sb       rf_conf_tpl seed 4:  16 quantities, max |z| 1.85 (Cv: 0.67142+-0.01770 vs ED 0.70414)  ms/sweep 0.0141
+sb       rf_noworm   seed 1:  16 quantities, max |z| 1.57 (Cv: 0.72609+-0.01400 vs ED 0.70414)  ms/sweep 0.0196
+sb       rf_noworm   seed 2:  16 quantities, max |z| 0.52 (sz: -0.64977+-0.00320 vs ED -0.64810)  ms/sweep 0.0196
+sb       rf_noworm   seed 3:  16 quantities, max |z| 2.35 (sz_root: -0.65928+-0.00476 vs ED -0.64810)  ms/sweep 0.0208
+sb       rf_noworm   seed 4:  16 quantities, max |z| 2.04 (sz_root: -0.65478+-0.00327 vs ED -0.64810)  ms/sweep 0.0210
+qlm4     rf_unif     seed 1:  16 quantities, max |z| 1.57 (q: 5.81202+-0.02500 vs ED 5.85131)  ms/sweep 0.0101
+qlm4     rf_unif     seed 2:  16 quantities, max |z| 0.86 (Eavg: 0.15947+-0.00808 vs ED 0.15253)  ms/sweep 0.0102
+qlm4     rf_unif     seed 3:  16 quantities, max |z| 2.07 (Cv: 0.45194+-0.07450 vs ED 0.29765)  ms/sweep 0.0100
+qlm4     rf_unif     seed 4:  16 quantities, max |z| 2.06 (Cv: 0.45154+-0.07470 vs ED 0.29765)  ms/sweep 0.0121
+qlm4     rf_conf     seed 1:  16 quantities, max |z| 1.76 (Eavg_root: 0.12583+-0.01520 vs ED 0.15253)  ms/sweep 0.0219
+qlm4     rf_conf     seed 2:  16 quantities, max |z| 0.98 (Eavg: 0.16067+-0.00827 vs ED 0.15253)  ms/sweep 0.0210
+qlm4     rf_conf     seed 3:  16 quantities, max |z| 1.38 (Cv: 0.39553+-0.07100 vs ED 0.29765)  ms/sweep 0.0154
+qlm4     rf_conf     seed 4:  16 quantities, max |z| 1.77 (E: -2.82878+-0.00910 vs ED -2.84487)  ms/sweep 0.0196
+qlm4     rf_conf_tpl seed 1:  16 quantities, max |z| 1.76 (Eavg_root: 0.12583+-0.01520 vs ED 0.15253)  ms/sweep 0.0227
+qlm4     rf_conf_tpl seed 2:  16 quantities, max |z| 0.98 (Eavg: 0.16067+-0.00827 vs ED 0.15253)  ms/sweep 0.0228
+qlm4     rf_conf_tpl seed 3:  16 quantities, max |z| 1.38 (Cv: 0.39553+-0.07100 vs ED 0.29765)  ms/sweep 0.0169
+qlm4     rf_conf_tpl seed 4:  16 quantities, max |z| 1.77 (E: -2.82878+-0.00910 vs ED -2.84487)  ms/sweep 0.0212
+qlm4     rf_noworm   seed 1:  16 quantities, max |z| 1.77 (E: -2.83211+-0.00722 vs ED -2.84487)  ms/sweep 0.0509
+qlm4     rf_noworm   seed 2:  16 quantities, max |z| 2.70 (Eavg: 0.16460+-0.00447 vs ED 0.15253)  ms/sweep 0.0500
+qlm4     rf_noworm   seed 3:  16 quantities, max |z| 1.43 (Cv: 0.36540+-0.04730 vs ED 0.29765)  ms/sweep 0.0478
+qlm4     rf_noworm   seed 4:  16 quantities, max |z| 0.44 (Cv: 0.27759+-0.04530 vs ED 0.29765)  ms/sweep 0.0478
+
+2094 comparisons: fraction |z|>2 = 0.114 (Gaussian 0.046), |z|>3 = 0.0745 (Gaussian 0.0027), max 287.98
+
+per (model, moves, quantity): seed-combined z = sum z / sqrt(n), listed if |z| > 3:
+  ('ring_pi', 'rf_conf', 'Cv'): combined z -4.69 from ['+1.5', '-0.5', '-10.7', '+0.4']
+  ('ring_pi', 'rf_conf', 'E'): combined z +4.29 from ['+1.5', '+1.3', '+5.2', '+0.6']
+  ('ring_pi', 'rf_conf', 'E2'): combined z -5.31 from ['-1.4', '-1.5', '-7.3', '-0.5']
+  ('ring_pi', 'rf_conf', 'H_Sx'): combined z -4.33 from ['+0.6', '+1.2', '-10.5', '-0.0']
+  ('ring_pi', 'rf_conf', 'H_kin'): combined z +5.55 from ['+0.5', '-0.3', '+10.4', '+0.5']
+  ('ring_pi', 'rf_conf', 'H_ssh'): combined z +4.80 from ['+1.3', '+1.9', '+5.7', '+0.6']
+  ('ring_pi', 'rf_conf', 'Sz2'): combined z +3.25 from ['+3.0', '+0.3', '+3.0', '+0.2']
+  ('ring_pi', 'rf_conf', 'docc'): combined z -5.44 from ['-0.6', '-0.4', '-9.9', '+0.1']
+  ('ring_pi', 'rf_conf', 'q'): combined z -3.15 from ['-1.2', '-1.4', '-3.1', '-0.6']
+  ('ring_pi', 'rf_conf_tpl', 'Cv'): combined z -19.56 from ['-6.1', '-0.4', '-1.5', '-31.1']
+  ('ring_pi', 'rf_conf_tpl', 'E'): combined z -13.47 from ['+2.2', '-1.3', '-1.6', '-26.2']
+  ('ring_pi', 'rf_conf_tpl', 'E2'): combined z +9.09 from ['-3.3', '+1.3', '+1.2', '+19.0']
+  ('ring_pi', 'rf_conf_tpl', 'Ediag'): combined z +16.61 from ['+3.6', '+0.2', '+1.9', '+27.5']
+  ('ring_pi', 'rf_conf_tpl', 'H_Kflip'): combined z +6.05 from ['+4.5', '+1.1', '-1.1', '+7.7']
+  ('ring_pi', 'rf_conf_tpl', 'H_Sx'): combined z -12.56 from ['-0.3', '+0.3', '-0.4', '-24.8']
+  ('ring_pi', 'rf_conf_tpl', 'H_ssh'): combined z -19.50 from ['-1.7', '-0.8', '-2.0', '-34.5']
+  ('ring_pi', 'rf_conf_tpl', 'Hdiag'): combined z +16.61 from ['+3.6', '+0.2', '+1.9', '+27.5']
+  ('ring_pi', 'rf_conf_tpl', 'Hdiag_root'): combined z +76.34 from ['+10.7', '-0.1', '+0.7', '+141.3']
+  ('ring_pi', 'rf_conf_tpl', 'Hoff'): combined z -49.77 from ['-6.8', '-0.2', '-1.1', '-91.4']
+  ('ring_pi', 'rf_conf_tpl', 'Hoff_root'): combined z -49.77 from ['-6.8', '-0.2', '-1.1', '-91.4']
+  ('ring_pi', 'rf_conf_tpl', 'SzSz0'): combined z +5.85 from ['+4.6', '+0.8', '-1.4', '+7.6']
+  ('ring_pi', 'rf_conf_tpl', 'docc'): combined z +8.66 from ['+4.3', '-0.5', '+1.6', '+12.0']
+  ('ring_pi', 'rf_conf_tpl', 'docc_root'): combined z +5.55 from ['+9.1', '-0.4', '+0.9']
+  ('ring_pi', 'rf_conf_tpl', 'nph'): combined z +17.53 from ['+2.9', '+0.4', '+2.0', '+29.8']
+  ('ring_pi', 'rf_conf_tpl', 'nph_root'): combined z +58.91 from ['+7.8', '+0.7', '+0.1', '+109.3']
+  ('ring_pi', 'rf_conf_tpl', 'q'): combined z +18.16 from ['+0.9', '+0.7', '+1.9', '+32.8']
+  ('ring_pi', 'rf_noworm', 'Cv'): combined z +13.72 from ['+7.3', '+7.7', '+6.9', '+5.6']
+  ('ring_pi', 'rf_noworm', 'E'): combined z +203.49 from ['+104.9', '+100.1', '+106.3', '+95.7']
+  ('ring_pi', 'rf_noworm', 'E2'): combined z -291.83 from ['-142.1', '-154.0', '-158.8', '-128.8']
+  ('ring_pi', 'rf_noworm', 'Ediag'): combined z -178.01 from ['-81.0', '-87.5', '-105.0', '-82.6']
+  ('ring_pi', 'rf_noworm', 'H_Kflip'): combined z -59.30 from ['-28.3', '-30.0', '-29.7', '-30.6']
+  ('ring_pi', 'rf_noworm', 'H_Sx'): combined z +116.25 from ['+56.1', '+59.4', '+69.2', '+47.7']
+  ('ring_pi', 'rf_noworm', 'H_kin'): combined z +109.12 from ['+57.3', '+52.2', '+56.3', '+52.4']
+  ('ring_pi', 'rf_noworm', 'H_ssh'): combined z +233.28 from ['+105.9', '+119.6', '+134.2', '+107.0']
+  ('ring_pi', 'rf_noworm', 'Hdiag'): combined z -178.01 from ['-81.0', '-87.5', '-105.0', '-82.6']
+  ('ring_pi', 'rf_noworm', 'Hdiag_root'): combined z -148.86 from ['-71.7', '-66.7', '-86.1', '-73.2']
+  ('ring_pi', 'rf_noworm', 'Hoff'): combined z +186.68 from ['+89.3', '+87.9', '+106.5', '+89.6']
+  ('ring_pi', 'rf_noworm', 'Hoff_root'): combined z +186.68 from ['+89.3', '+87.9', '+106.5', '+89.6']
+  ('ring_pi', 'rf_noworm', 'Sz2'): combined z +24.10 from ['+12.6', '+12.6', '+10.9', '+12.1']
+  ('ring_pi', 'rf_noworm', 'Sz2_root'): combined z +18.12 from ['+9.0', '+10.4', '+8.6', '+8.3']
+  ('ring_pi', 'rf_noworm', 'SzSz0'): combined z -95.34 from ['-50.1', '-55.9', '-40.5', '-44.2']
+  ('ring_pi', 'rf_noworm', 'SzSz0_root'): combined z -63.30 from ['-33.8', '-40.1', '-26.8', '-25.8']
+  ('ring_pi', 'rf_noworm', 'docc'): combined z -136.78 from ['-67.3', '-68.7', '-73.0', '-64.6']
+  ('ring_pi', 'rf_noworm', 'docc_root'): combined z -91.51 from ['-47.2', '-43.4', '-47.9', '-44.5']
+  ('ring_pi', 'rf_noworm', 'nph'): combined z -191.64 from ['-86.3', '-89.5', '-119.2', '-88.3']
+  ('ring_pi', 'rf_noworm', 'nph_root'): combined z -162.91 from ['-78.8', '-74.8', '-98.6', '-73.6']
+  ('ring_pi', 'rf_noworm', 'q'): combined z -201.20 from ['-93.6', '-101.7', '-114.3', '-92.8']
+  ('ring_pi', 'rf_unif', 'Cv'): combined z -27.38 from ['-1.5', '-54.1', '+0.0', '+0.9']
+  ('ring_pi', 'rf_unif', 'E'): combined z -18.73 from ['+1.4', '-37.7', '-0.1', '-1.1']
+  ('ring_pi', 'rf_unif', 'E2'): combined z +13.05 from ['-1.6', '+26.3', '+0.1', '+1.3']
+  ('ring_pi', 'rf_unif', 'H_Kflip'): combined z -144.20 from ['-0.2', '-288.0', '-2.0', '+1.7']
+  ('ring_pi', 'rf_unif', 'H_Sx'): combined z -50.86 from ['+2.5', '-103.3', '-0.5', '-0.5']
+  ('ring_pi', 'rf_unif', 'H_kin'): combined z +7.79 from ['+3.6', '+12.3', '+1.6', '-1.9']
+  ('ring_pi', 'rf_unif', 'H_ssh'): combined z +10.78 from ['-0.2', '+22.3', '+0.4', '-0.9']
+  ('ring_pi', 'rf_unif', 'Hdiag_root'): combined z +17.98 from ['-3.8', '+39.7', '-0.6', '+0.7']
+  ('ring_pi', 'rf_unif', 'Hoff'): combined z -36.62 from ['+3.4', '-76.2', '+0.5', '-0.9']
+  ('ring_pi', 'rf_unif', 'Hoff_root'): combined z -36.62 from ['+3.4', '-76.2', '+0.5', '-0.9']
+  ('ring_pi', 'rf_unif', 'Sz2'): combined z +10.21 from ['+0.0', '+22.1', '+0.2', '-2.0']
+  ('ring_pi', 'rf_unif', 'Sz2_root'): combined z +15.83 from ['-1.0', '+33.1', '+1.9', '-2.3']
+  ('ring_pi', 'rf_unif', 'SzSz0'): combined z -55.50 from ['-1.9', '-108.9', '-2.1', '+1.8']
+  ('ring_pi', 'rf_unif', 'SzSz0_root'): combined z -47.77 from ['-3.2', '-92.1', '-2.0', '+1.8']
+  ('ring_pi', 'rf_unif', 'docc'): combined z -19.35 from ['-2.4', '-35.7', '-1.8', '+1.2']
+  ('ring_pi', 'rf_unif', 'docc_root'): combined z -3.29 from ['-5.3', '-0.6', '+0.1']
+  ('ring_pi', 'rf_unif', 'nph'): combined z +3.11 from ['-0.1', '+5.6', '-0.3', '+0.9']
+  ('ring_pi', 'rf_unif', 'nph_root'): combined z +10.05 from ['+0.6', '+18.7', '-0.4', '+1.1']
+  ('ring_pi', 'rf_unif', 'q'): combined z +12.30 from ['-1.1', '+25.0', '-0.4', '+1.1']

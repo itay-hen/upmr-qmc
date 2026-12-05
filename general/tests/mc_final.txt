@@ -1,0 +1,314 @@
+tfim3    base+worm   seed 1:  27 quantities, max |z| 1.99 (C[Om,Hdiag](1.3): -0.65444+-0.04580 vs ED -0.56333)  ms/sweep 0.0314
+tfim3    base+worm   seed 2:  27 quantities, max |z| 3.27 (fidsus[Ox]: 0.43195+-0.02820 vs ED 0.33963)  ms/sweep 0.0418
+tfim3    base+worm   seed 3:  27 quantities, max |z| 2.67 (Om: 0.49522+-0.02350 vs ED 0.43239)  ms/sweep 0.0410
+tfim3    base+worm   seed 4:  27 quantities, max |z| 2.26 (H_XX: -0.16177+-0.00586 vs ED -0.17503)  ms/sweep 0.0345
+tfim3    default     seed 1:  27 quantities, max |z| 1.69 (E: -3.72801+-0.00917 vs ED -3.71250)  ms/sweep 0.0438
+tfim3    default     seed 2:  27 quantities, max |z| 2.00 (C[Om,Hdiag](0.5): -0.56291+-0.03500 vs ED -0.49283)  ms/sweep 0.0391
+tfim3    default     seed 3:  27 quantities, max |z| 2.39 (C[Ox,Ox](0): 6.17859+-0.11900 vs ED 5.89430)  ms/sweep 0.0447
+tfim3    default     seed 4:  27 quantities, max |z| 1.60 (C[Om,Hdiag](1.3): -0.63836+-0.04680 vs ED -0.56333)  ms/sweep 0.0301
+tfim3    +sep        seed 1:  27 quantities, max |z| 1.94 (Om: 0.47615+-0.02250 vs ED 0.43239)  ms/sweep 0.0402
+tfim3    +sep        seed 2:  27 quantities, max |z| 1.91 (H_YY: 0.02384+-0.00349 vs ED 0.01719)  ms/sweep 0.0364
+tfim3    +sep        seed 3:  27 quantities, max |z| 2.10 (C[Om,Hdiag](0): 0.37055+-0.05510 vs ED 0.25466)  ms/sweep 0.0366
+tfim3    +sep        seed 4:  27 quantities, max |z| 2.94 (Cv: 0.48090+-0.04270 vs ED 0.35538)  ms/sweep 0.0379
+tfim3    +sub        seed 1:  27 quantities, max |z| 2.56 (Om_root: 0.50210+-0.02720 vs ED 0.43239)  ms/sweep 0.0352
+tfim3    +sub        seed 2:  27 quantities, max |z| 2.23 (C[Om,Hdiag](0): 0.32958+-0.03360 vs ED 0.25466)  ms/sweep 0.0543
+tfim3    +sub        seed 3:  27 quantities, max |z| 1.98 (H_YY: 0.01313+-0.00205 vs ED 0.01719)  ms/sweep 0.0397
+tfim3    +sub        seed 4:  27 quantities, max |z| 2.11 (Hdiag: -1.81843+-0.00813 vs ED -1.83560)  ms/sweep 0.0318
+tfim3    +reroot     seed 1:  27 quantities, max |z| 1.75 (C[Om,Hdiag](0.5): -0.41996+-0.04160 vs ED -0.49283)  ms/sweep 0.0423
+tfim3    +reroot     seed 2:  27 quantities, max |z| 1.00 (fidsus[Ox]: 0.37255+-0.03300 vs ED 0.33963)  ms/sweep 0.0410
+tfim3    +reroot     seed 3:  27 quantities, max |z| 2.63 (C[Ox,Ox](0.5): 3.80778+-0.10200 vs ED 4.07619)  ms/sweep 0.0355
+tfim3    +reroot     seed 4:  27 quantities, max |z| 1.37 (C[Ox,Ox](0): 6.09028+-0.14300 vs ED 5.89430)  ms/sweep 0.0382
+tfim3    +reroot_hb  seed 1:  27 quantities, max |z| 2.99 (C[Om,Hdiag](1.3): -0.67533+-0.03740 vs ED -0.56333)  ms/sweep 0.0431
+tfim3    +reroot_hb  seed 2:  27 quantities, max |z| 2.70 (H_YY: 0.02548+-0.00307 vs ED 0.01719)  ms/sweep 0.0439
+tfim3    +reroot_hb  seed 3:  27 quantities, max |z| 2.26 (fidsus[Ox]: 0.40395+-0.02850 vs ED 0.33963)  ms/sweep 0.0405
+tfim3    +reroot_hb  seed 4:  27 quantities, max |z| 2.24 (C[Om,Hdiag](1.3): -0.66030+-0.04320 vs ED -0.56333)  ms/sweep 0.0421
+tfim3    +reversal   seed 1:  27 quantities, max |z| 1.64 (E: -3.69615+-0.00998 vs ED -3.71250)  ms/sweep 0.0434
+tfim3    +reversal   seed 2:  27 quantities, max |z| 1.66 (C[Om,Hdiag](0): 0.34951+-0.05700 vs ED 0.25466)  ms/sweep 0.0335
+tfim3    +reversal   seed 3:  27 quantities, max |z| 1.31 (H_YY: 0.01248+-0.00358 vs ED 0.01719)  ms/sweep 0.0502
+tfim3    +reversal   seed 4:  27 quantities, max |z| 1.78 (fidsus[Ox]: 0.39326+-0.03010 vs ED 0.33963)  ms/sweep 0.0438
+tfim3    +exchange   seed 1:  27 quantities, max |z| 1.40 (Om: 0.40098+-0.02250 vs ED 0.43239)  ms/sweep 0.0430
+tfim3    +exchange   seed 2:  27 quantities, max |z| 1.49 (fidsus[Ox]: 0.38771+-0.03230 vs ED 0.33963)  ms/sweep 0.0444
+tfim3    +exchange   seed 3:  27 quantities, max |z| 1.65 (Ox_root: 1.78056+-0.03010 vs ED 1.83034)  ms/sweep 0.0331
+tfim3    +exchange   seed 4:  27 quantities, max |z| 1.64 (Om: 0.39862+-0.02060 vs ED 0.43239)  ms/sweep 0.0391
+tfim3    +rotate     seed 1:  27 quantities, max |z| 1.77 (H_XX: -0.18265+-0.00430 vs ED -0.17503)  ms/sweep 0.0354
+tfim3    +rotate     seed 2:  27 quantities, max |z| 1.13 (J[Ox]: 2.06391+-0.04360 vs ED 2.01471)  ms/sweep 0.0314
+tfim3    +rotate     seed 3:  27 quantities, max |z| 1.87 (Om_root: 0.48468+-0.02790 vs ED 0.43239)  ms/sweep 0.0394
+tfim3    +rotate     seed 4:  27 quantities, max |z| 1.65 (C[Om,Hdiag](0): 0.32815+-0.04460 vs ED 0.25466)  ms/sweep 0.0402
+tfim3    all         seed 1:  27 quantities, max |z| 1.21 (H_XX: -0.17007+-0.00411 vs ED -0.17503)  ms/sweep 0.0378
+tfim3    all         seed 2:  27 quantities, max |z| 2.21 (C[Ox,Ox](0.5): 4.31756+-0.10900 vs ED 4.07619)  ms/sweep 0.0386
+tfim3    all         seed 3:  27 quantities, max |z| 2.99 (fidsus[Ox]: 0.25717+-0.02760 vs ED 0.33963)  ms/sweep 0.0490
+tfim3    all         seed 4:  27 quantities, max |z| 1.87 (Om_root: 0.46735+-0.01870 vs ED 0.43239)  ms/sweep 0.0393
+mixed    base+worm   seed 1:  35 quantities, max |z| 2.40 (n0_root: 0.52263+-0.00442 vs ED 0.51200)  ms/sweep 0.0192
+mixed    base+worm   seed 2:  35 quantities, max |z| 1.63 (C[sz,x](0.7): -0.36422+-0.05960 vs ED -0.26709)  ms/sweep 0.0216
+mixed    base+worm   seed 3:  35 quantities, max |z| 2.55 (two_root: 0.30189+-0.02670 vs ED 0.37010)  ms/sweep 0.0182
+mixed    base+worm   seed 4:  35 quantities, max |z| 4.69 (C[two,x](0): 0.04133+-0.01860 vs ED 0.12862)  ms/sweep 0.0212
+mixed    default     seed 1:  35 quantities, max |z| 2.68 (E2: 1.27046+-0.03860 vs ED 1.16701)  ms/sweep 0.0200
+mixed    default     seed 2:  35 quantities, max |z| 2.52 (E: -0.85974+-0.00986 vs ED -0.83490)  ms/sweep 0.0214
+mixed    default     seed 3:  35 quantities, max |z| 1.78 (sz: -0.05079+-0.00463 vs ED -0.04256)  ms/sweep 0.0195
+mixed    default     seed 4:  35 quantities, max |z| 1.68 (n0: 0.50637+-0.00335 vs ED 0.51200)  ms/sweep 0.0171
+mixed    +sep        seed 1:  35 quantities, max |z| 2.82 (chi[hopx,sz]: 0.05333+-0.01700 vs ED 0.10133)  ms/sweep 0.0167
+mixed    +sep        seed 2:  35 quantities, max |z| 2.29 (sz: -0.05447+-0.00520 vs ED -0.04256)  ms/sweep 0.0156
+mixed    +sep        seed 3:  35 quantities, max |z| 3.36 (C[two,x](0.7): 0.01072+-0.03600 vs ED 0.13186)  ms/sweep 0.0156
+mixed    +sep        seed 4:  35 quantities, max |z| 2.11 (sz_root: -0.05606+-0.00641 vs ED -0.04256)  ms/sweep 0.0225
+mixed    +sub        seed 1:  35 quantities, max |z| 1.63 (Cv: 1.75980+-0.07350 vs ED 1.87985)  ms/sweep 0.0201
+mixed    +sub        seed 2:  35 quantities, max |z| 2.50 (chi[hopx,sz]: 0.05426+-0.01880 vs ED 0.10133)  ms/sweep 0.0149
+mixed    +sub        seed 3:  35 quantities, max |z| 2.32 (sz_root: -0.03082+-0.00507 vs ED -0.04256)  ms/sweep 0.0181
+mixed    +sub        seed 4:  35 quantities, max |z| 2.66 (C[two,x](0): -0.02073+-0.05620 vs ED 0.12862)  ms/sweep 0.0150
+mixed    +reroot     seed 1:  35 quantities, max |z| 2.37 (fidsus[SxSx]: 1.65147+-0.05190 vs ED 1.52861)  ms/sweep 0.0228
+mixed    +reroot     seed 2:  35 quantities, max |z| 2.22 (H_fb: -0.05717+-0.00328 vs ED -0.04988)  ms/sweep 0.0218
+mixed    +reroot     seed 3:  35 quantities, max |z| 2.50 (Hdiag_root: 0.23153+-0.00465 vs ED 0.21989)  ms/sweep 0.0219
+mixed    +reroot     seed 4:  35 quantities, max |z| 1.88 (C[sz,x](0): -0.17750+-0.04940 vs ED -0.27039)  ms/sweep 0.0198
+mixed    +reroot_hb  seed 1:  35 quantities, max |z| 1.77 (n0_root: 0.51786+-0.00330 vs ED 0.51200)  ms/sweep 0.0217
+mixed    +reroot_hb  seed 2:  35 quantities, max |z| 1.98 (C[two,x](0.7): -0.05400+-0.09390 vs ED 0.13186)  ms/sweep 0.0216
+mixed    +reroot_hb  seed 3:  35 quantities, max |z| 2.64 (Cv: 2.08548+-0.07800 vs ED 1.87985)  ms/sweep 0.0262
+mixed    +reroot_hb  seed 4:  35 quantities, max |z| 3.18 (Cv: 2.11698+-0.07460 vs ED 1.87985)  ms/sweep 0.0272
+mixed    +reversal   seed 1:  35 quantities, max |z| 4.41 (C[two,x](0): 0.03295+-0.02170 vs ED 0.12862)  ms/sweep 0.0250
+mixed    +reversal   seed 2:  35 quantities, max |z| 2.44 (n0: 0.50444+-0.00310 vs ED 0.51200)  ms/sweep 0.0203
+mixed    +reversal   seed 3:  35 quantities, max |z| 2.05 (sz: -0.05708+-0.00707 vs ED -0.04256)  ms/sweep 0.0207
+mixed    +reversal   seed 4:  35 quantities, max |z| 3.63 (two_root: 0.47980+-0.03020 vs ED 0.37010)  ms/sweep 0.0192
+mixed    +exchange   seed 1:  35 quantities, max |z| 1.38 (x: 0.28445+-0.06050 vs ED 0.20093)  ms/sweep 0.0294
+mixed    +exchange   seed 2:  35 quantities, max |z| 3.03 (C[two,x](0.7): -0.06123+-0.06370 vs ED 0.13186)  ms/sweep 0.0256
+mixed    +exchange   seed 3:  35 quantities, max |z| 1.60 (C[hopx,hopx](0.7): 0.72376+-0.02270 vs ED 0.76016)  ms/sweep 0.0205
+mixed    +exchange   seed 4:  35 quantities, max |z| 2.16 (Hdiag_root: 0.23196+-0.00560 vs ED 0.21989)  ms/sweep 0.0232
+mixed    +rotate     seed 1:  35 quantities, max |z| 2.14 (two: 0.41697+-0.02190 vs ED 0.37010)  ms/sweep 0.0174
+mixed    +rotate     seed 2:  35 quantities, max |z| 2.78 (fidsus[hopx]: 0.19043+-0.00866 vs ED 0.16635)  ms/sweep 0.0239
+mixed    +rotate     seed 3:  35 quantities, max |z| 1.38 (x_root: 0.28179+-0.05880 vs ED 0.20093)  ms/sweep 0.0189
+mixed    +rotate     seed 4:  35 quantities, max |z| 2.69 (C[hopx,hopx](0): 0.77533+-0.03150 vs ED 0.86006)  ms/sweep 0.0185
+mixed    all         seed 1:  35 quantities, max |z| 1.44 (C[sz,x](0.7): -0.20869+-0.04050 vs ED -0.26709)  ms/sweep 0.0242
+mixed    all         seed 2:  35 quantities, max |z| 1.62 (C[two,x](0.7): -0.05642+-0.11600 vs ED 0.13186)  ms/sweep 0.0204
+mixed    all         seed 3:  35 quantities, max |z| 2.26 (J[hopx]: 0.35940+-0.01090 vs ED 0.38403)  ms/sweep 0.0231
+mixed    all         seed 4:  35 quantities, max |z| 1.88 (C[two,x](0): 0.03523+-0.04980 vs ED 0.12862)  ms/sweep 0.0279
+h3       base+worm   seed 1:  16 quantities, max |z| 0.75 (Cv: 0.98347+-0.04050 vs ED 1.01399)  ms/sweep 0.0054
+h3       base+worm   seed 2:  16 quantities, max |z| 2.05 (E2: 1.61396+-0.03180 vs ED 1.67919)  ms/sweep 0.0057
+h3       base+worm   seed 3:  16 quantities, max |z| 2.01 (sz_root: -0.34563+-0.00556 vs ED -0.35678)  ms/sweep 0.0051
+h3       base+worm   seed 4:  16 quantities, max |z| 3.24 (H_coup: -0.93371+-0.01270 vs ED -0.97487)  ms/sweep 0.0043
+h3       default     seed 1:  16 quantities, max |z| 1.68 (E2: 1.71920+-0.02380 vs ED 1.67919)  ms/sweep 0.0050
+h3       default     seed 2:  16 quantities, max |z| 0.55 (sz: -0.35491+-0.00339 vs ED -0.35678)  ms/sweep 0.0045
+h3       default     seed 3:  16 quantities, max |z| 1.95 (Cv: 1.11460+-0.05150 vs ED 1.01399)  ms/sweep 0.0043
+h3       default     seed 4:  16 quantities, max |z| 1.10 (sz: -0.35329+-0.00317 vs ED -0.35678)  ms/sweep 0.0053
+h3       +sep        seed 1:  16 quantities, max |z| 1.05 (sz: -0.35253+-0.00406 vs ED -0.35678)  ms/sweep 0.0043
+h3       +sep        seed 2:  16 quantities, max |z| 1.25 (E: -1.18213+-0.00954 vs ED -1.19403)  ms/sweep 0.0058
+h3       +sep        seed 3:  16 quantities, max |z| 1.42 (sz: -0.35219+-0.00324 vs ED -0.35678)  ms/sweep 0.0051
+h3       +sep        seed 4:  16 quantities, max |z| 1.66 (E: -1.17608+-0.01080 vs ED -1.19403)  ms/sweep 0.0050
+h3       +sub        seed 1:  16 quantities, max |z| 2.30 (sz: -0.34910+-0.00334 vs ED -0.35678)  ms/sweep 0.0053
+h3       +sub        seed 2:  16 quantities, max |z| 1.58 (sz: -0.35171+-0.00321 vs ED -0.35678)  ms/sweep 0.0053
+h3       +sub        seed 3:  16 quantities, max |z| 1.86 (H_h: -0.42757+-0.00406 vs ED -0.43512)  ms/sweep 0.0045
+h3       +sub        seed 4:  16 quantities, max |z| 3.42 (E: -1.17462+-0.00568 vs ED -1.19403)  ms/sweep 0.0054
+h3       +reroot     seed 1:  16 quantities, max |z| 3.92 (Hdiag_root: 0.77042+-0.01560 vs ED 0.70925)  ms/sweep 0.0043
+h3       +reroot     seed 2:  16 quantities, max |z| 1.75 (H_h: -0.42622+-0.00508 vs ED -0.43512)  ms/sweep 0.0062
+h3       +reroot     seed 3:  16 quantities, max |z| 1.23 (H_coup: -0.95850+-0.01330 vs ED -0.97487)  ms/sweep 0.0051
+h3       +reroot     seed 4:  16 quantities, max |z| 1.33 (H_kap: -0.50564+-0.00927 vs ED -0.49329)  ms/sweep 0.0048
+h3       +reroot_hb  seed 1:  16 quantities, max |z| 1.14 (Cv: 1.06031+-0.04050 vs ED 1.01399)  ms/sweep 0.0043
+h3       +reroot_hb  seed 2:  16 quantities, max |z| 2.45 (Cv: 1.12625+-0.04580 vs ED 1.01399)  ms/sweep 0.0057
+h3       +reroot_hb  seed 3:  16 quantities, max |z| 0.77 (Cv: 1.04888+-0.04560 vs ED 1.01399)  ms/sweep 0.0069
+h3       +reroot_hb  seed 4:  16 quantities, max |z| 1.43 (Cv: 1.08816+-0.05190 vs ED 1.01399)  ms/sweep 0.0058
+h3       +reversal   seed 1:  16 quantities, max |z| 3.23 (Hdiag_root: 0.77101+-0.01910 vs ED 0.70925)  ms/sweep 0.0057
+h3       +reversal   seed 2:  16 quantities, max |z| 1.33 (sz_root: -0.34997+-0.00514 vs ED -0.35678)  ms/sweep 0.0057
+h3       +reversal   seed 3:  16 quantities, max |z| 1.05 (H_coup: -0.99300+-0.01730 vs ED -0.97487)  ms/sweep 0.0050
+h3       +reversal   seed 4:  16 quantities, max |z| 2.21 (sz_root: -0.36803+-0.00508 vs ED -0.35678)  ms/sweep 0.0065
+h3       +exchange   seed 1:  16 quantities, max |z| 2.04 (n: 0.92293+-0.01730 vs ED 0.88764)  ms/sweep 0.0045
+h3       +exchange   seed 2:  16 quantities, max |z| 2.02 (Hoff_root: -1.85521+-0.02380 vs ED -1.90328)  ms/sweep 0.0047
+h3       +exchange   seed 3:  16 quantities, max |z| 1.00 (sz_root: -0.35174+-0.00503 vs ED -0.35678)  ms/sweep 0.0059
+h3       +exchange   seed 4:  16 quantities, max |z| 2.30 (E: -1.17441+-0.00852 vs ED -1.19403)  ms/sweep 0.0055
+h3       +rotate     seed 1:  16 quantities, max |z| 1.53 (H_kap: -0.50286+-0.00625 vs ED -0.49329)  ms/sweep 0.0045
+h3       +rotate     seed 2:  16 quantities, max |z| 1.54 (Cv: 0.94796+-0.04280 vs ED 1.01399)  ms/sweep 0.0061
+h3       +rotate     seed 3:  16 quantities, max |z| 1.32 (Hdiag_root: 0.72695+-0.01340 vs ED 0.70925)  ms/sweep 0.0063
+h3       +rotate     seed 4:  16 quantities, max |z| 1.41 (n_root: 0.90905+-0.01520 vs ED 0.88764)  ms/sweep 0.0054
+h3       all         seed 1:  16 quantities, max |z| 1.74 (H_h: -0.42721+-0.00456 vs ED -0.43512)  ms/sweep 0.0059
+h3       all         seed 2:  16 quantities, max |z| 2.14 (H_coup: -1.00181+-0.01260 vs ED -0.97487)  ms/sweep 0.0065
+h3       all         seed 3:  16 quantities, max |z| 1.50 (H_h: -0.44403+-0.00593 vs ED -0.43512)  ms/sweep 0.0074
+h3       all         seed 4:  16 quantities, max |z| 2.06 (Cv: 1.11725+-0.05020 vs ED 1.01399)  ms/sweep 0.0053
+ring_pi  base+worm   seed 1:  20 quantities, max |z| 27.90 (nph_root: 4.91395+-0.06420 vs ED 3.12273)  ms/sweep 0.1216
+ring_pi  base+worm   seed 2:  21 quantities, max |z| 2.46 (docc: 0.73197+-0.00626 vs ED 0.71654)  ms/sweep 0.0746
+ring_pi  base+worm   seed 3:  19 quantities, max |z| 51.99 (Hdiag_root: 12.51275+-0.12200 vs ED 6.16999)  ms/sweep 0.1291
+ring_pi  base+worm   seed 4:  21 quantities, max |z| 1.85 (nph_root: 3.34870+-0.12200 vs ED 3.12273)  ms/sweep 0.0893
+ring_pi  default     seed 1:  21 quantities, max |z| 2.09 (Cv: 3.25733+-0.72100 vs ED 1.75106)  ms/sweep 0.1075
+ring_pi  default     seed 2:  21 quantities, max |z| 0.96 (H_kin: -5.33356+-0.04530 vs ED -5.28992)  ms/sweep 0.0640
+ring_pi  default     seed 3:  21 quantities, max |z| 1.33 (docc_root: 0.72299+-0.00484 vs ED 0.71654)  ms/sweep 0.0835
+ring_pi  default     seed 4:  21 quantities, max |z| 0.88 (H_ssh: -5.58813+-0.08360 vs ED -5.51458)  ms/sweep 0.1374
+ring_pi  +sep        seed 1:  20 quantities, max |z| 19.70 (Hdiag_root: 2.78109+-0.17200 vs ED 6.16999)  ms/sweep 0.0980
+ring_pi  +sep        seed 2:  21 quantities, max |z| 3.43 (Sz2_root: 0.41015+-0.00742 vs ED 0.43563)  ms/sweep 0.0502
+ring_pi  +sep        seed 3:  21 quantities, max |z| 2.95 (docc_root: 0.99236+-0.09340 vs ED 0.71654)  ms/sweep 0.1009
+ring_pi  +sep        seed 4:  21 quantities, max |z| 1.91 (nph_root: 3.44159+-0.16700 vs ED 3.12273)  ms/sweep 0.0961
+ring_pi  +sub        seed 1:  21 quantities, max |z| 2.08 (H_Kflip: -0.11113+-0.00790 vs ED -0.12759)  ms/sweep 0.1084
+ring_pi  +sub        seed 2:  21 quantities, max |z| 1.22 (H_Sx: -0.86526+-0.03080 vs ED -0.90292)  ms/sweep 0.1004
+ring_pi  +sub        seed 3:  21 quantities, max |z| 1.95 (Sz2_root: 0.45335+-0.00909 vs ED 0.43563)  ms/sweep 0.0591
+ring_pi  +sub        seed 4:  21 quantities, max |z| 2.54 (E2: 30.43714+-0.82500 vs ED 32.53029)  ms/sweep 0.0790
+ring_pi  +reroot     seed 1:  21 quantities, max |z| 1.55 (Sz2: 0.44222+-0.00426 vs ED 0.43563)  ms/sweep 0.0651
+ring_pi  +reroot     seed 2:  21 quantities, max |z| 1.41 (SzSz0: -0.04325+-0.00462 vs ED -0.03673)  ms/sweep 0.1041
+ring_pi  +reroot     seed 3:  21 quantities, max |z| 33.83 (E2: 18.35415+-0.41900 vs ED 32.53029)  ms/sweep 0.0915
+ring_pi  +reroot     seed 4:  21 quantities, max |z| 4.20 (Cv: -1.24531+-0.71400 vs ED 1.75106)  ms/sweep 0.1066
+ring_pi  +reroot_hb  seed 1:  21 quantities, max |z| 1.38 (SzSz0: -0.04036+-0.00263 vs ED -0.03673)  ms/sweep 0.1443
+ring_pi  +reroot_hb  seed 2:  21 quantities, max |z| 1.56 (H_Sx: -0.80253+-0.06450 vs ED -0.90292)  ms/sweep 0.0537
+ring_pi  +reroot_hb  seed 3:  21 quantities, max |z| 38.33 (H_ssh: -7.32362+-0.04720 vs ED -5.51458)  ms/sweep 0.2407
+ring_pi  +reroot_hb  seed 4:  21 quantities, max |z| 34.14 (H_ssh: -7.27974+-0.05170 vs ED -5.51458)  ms/sweep 0.2463
+ring_pi  +reversal   seed 1:  21 quantities, max |z| 1.60 (SzSz0: -0.03305+-0.00230 vs ED -0.03673)  ms/sweep 0.0414
+ring_pi  +reversal   seed 2:  21 quantities, max |z| 2.28 (Hdiag_root: 5.56379+-0.26600 vs ED 6.16999)  ms/sweep 0.0562
+ring_pi  +reversal   seed 3:  21 quantities, max |z| 2.73 (H_kin: -5.08392+-0.07550 vs ED -5.28992)  ms/sweep 0.0390
+ring_pi  +reversal   seed 4:  21 quantities, max |z| 4.53 (docc: 0.74701+-0.00673 vs ED 0.71654)  ms/sweep 0.0758
+ring_pi  +exchange   seed 1:  21 quantities, max |z| 2.59 (SzSz0_root: -0.00794+-0.01110 vs ED -0.03673)  ms/sweep 0.0363
+ring_pi  +exchange   seed 2:  21 quantities, max |z| 28.71 (H_Sx: -1.35938+-0.01590 vs ED -0.90292)  ms/sweep 0.0977
+ring_pi  +exchange   seed 3:  21 quantities, max |z| 2.18 (docc: 0.73538+-0.00866 vs ED 0.71654)  ms/sweep 0.0615
+ring_pi  +exchange   seed 4:  21 quantities, max |z| 8.23 (docc_root: 0.20947+-0.06160 vs ED 0.71654)  ms/sweep 0.1105
+ring_pi  +rotate     seed 1:  21 quantities, max |z| 2.15 (H_kin: -5.16219+-0.05930 vs ED -5.28992)  ms/sweep 0.0779
+ring_pi  +rotate     seed 2:  21 quantities, max |z| 1.62 (H_Kflip: -0.14800+-0.01260 vs ED -0.12759)  ms/sweep 0.0500
+ring_pi  +rotate     seed 3:  21 quantities, max |z| 2.06 (H_Kflip: -0.17033+-0.02070 vs ED -0.12759)  ms/sweep 0.0491
+ring_pi  +rotate     seed 4:  21 quantities, max |z| 1.55 (Hdiag_root: 5.95030+-0.14200 vs ED 6.16999)  ms/sweep 0.0686
+ring_pi  all         seed 1:  21 quantities, max |z| 2.30 (nph_root: 2.99886+-0.05380 vs ED 3.12273)  ms/sweep 0.1212
+ring_pi  all         seed 2:  21 quantities, max |z| 0.79 (Cv: 2.42098+-0.84500 vs ED 1.75106)  ms/sweep 0.1330
+ring_pi  all         seed 3:  21 quantities, max |z| 1.95 (nph_root: 3.23232+-0.05610 vs ED 3.12273)  ms/sweep 0.1133
+ring_pi  all         seed 4:  21 quantities, max |z| 1.51 (Sz2_root: 0.43109+-0.00300 vs ED 0.43563)  ms/sweep 0.1499
+sb       base+worm   seed 1:  16 quantities, max |z| 0.32 (Cv: 0.71271+-0.02670 vs ED 0.70414)  ms/sweep 0.0068
+sb       base+worm   seed 2:  16 quantities, max |z| 1.43 (fidsus[sz]: 0.22176+-0.00336 vs ED 0.22657)  ms/sweep 0.0083
+sb       base+worm   seed 3:  16 quantities, max |z| 1.24 (Cv: 0.72679+-0.01820 vs ED 0.70414)  ms/sweep 0.0139
+sb       base+worm   seed 4:  16 quantities, max |z| 1.08 (sz: -0.65197+-0.00357 vs ED -0.64810)  ms/sweep 0.0089
+sb       default     seed 1:  16 quantities, max |z| 2.46 (sz: -0.63825+-0.00400 vs ED -0.64810)  ms/sweep 0.0065
+sb       default     seed 2:  16 quantities, max |z| 0.97 (sz: -0.64442+-0.00380 vs ED -0.64810)  ms/sweep 0.0064
+sb       default     seed 3:  16 quantities, max |z| 2.81 (Hoff_root: -0.58016+-0.00833 vs ED -0.55675)  ms/sweep 0.0076
+sb       default     seed 4:  16 quantities, max |z| 1.61 (Cv: 0.74530+-0.02560 vs ED 0.70414)  ms/sweep 0.0099
+sb       +sep        seed 1:  16 quantities, max |z| 1.31 (fidsus[sz]: 0.22296+-0.00275 vs ED 0.22657)  ms/sweep 0.0124
+sb       +sep        seed 2:  16 quantities, max |z| 1.49 (Cv: 0.74260+-0.02580 vs ED 0.70414)  ms/sweep 0.0080
+sb       +sep        seed 3:  16 quantities, max |z| 1.20 (sz: -0.64109+-0.00584 vs ED -0.64810)  ms/sweep 0.0060
+sb       +sep        seed 4:  16 quantities, max |z| 1.26 (fidsus[sz]: 0.22094+-0.00446 vs ED 0.22657)  ms/sweep 0.0070
+sb       +sub        seed 1:  16 quantities, max |z| 0.32 (Cv: 0.71271+-0.02670 vs ED 0.70414)  ms/sweep 0.0074
+sb       +sub        seed 2:  16 quantities, max |z| 1.43 (fidsus[sz]: 0.22176+-0.00336 vs ED 0.22657)  ms/sweep 0.0088
+sb       +sub        seed 3:  16 quantities, max |z| 1.24 (Cv: 0.72679+-0.01820 vs ED 0.70414)  ms/sweep 0.0137
+sb       +sub        seed 4:  16 quantities, max |z| 1.08 (sz: -0.65197+-0.00357 vs ED -0.64810)  ms/sweep 0.0093
+sb       +reroot     seed 1:  16 quantities, max |z| 1.81 (H_coup: -0.54822+-0.00472 vs ED -0.55675)  ms/sweep 0.0097
+sb       +reroot     seed 2:  16 quantities, max |z| 1.64 (fidsus[sz]: 0.23226+-0.00348 vs ED 0.22657)  ms/sweep 0.0081
+sb       +reroot     seed 3:  16 quantities, max |z| 1.58 (Cv: 0.66646+-0.02380 vs ED 0.70414)  ms/sweep 0.0093
+sb       +reroot     seed 4:  16 quantities, max |z| 2.43 (fidsus[sz]: 0.21850+-0.00332 vs ED 0.22657)  ms/sweep 0.0068
+sb       +reroot_hb  seed 1:  16 quantities, max |z| 1.39 (sz_root: -0.64131+-0.00487 vs ED -0.64810)  ms/sweep 0.0075
+sb       +reroot_hb  seed 2:  16 quantities, max |z| 1.45 (sz_root: -0.64161+-0.00447 vs ED -0.64810)  ms/sweep 0.0091
+sb       +reroot_hb  seed 3:  16 quantities, max |z| 1.84 (Hoff_root: -0.54521+-0.00629 vs ED -0.55675)  ms/sweep 0.0092
+sb       +reroot_hb  seed 4:  16 quantities, max |z| 2.41 (Cv: 0.66324+-0.01700 vs ED 0.70414)  ms/sweep 0.0089
+sb       +reversal   seed 1:  16 quantities, max |z| 0.94 (fidsus[sz]: 0.22350+-0.00326 vs ED 0.22657)  ms/sweep 0.0092
+sb       +reversal   seed 2:  16 quantities, max |z| 2.13 (E: -0.55690+-0.00475 vs ED -0.56703)  ms/sweep 0.0059
+sb       +reversal   seed 3:  16 quantities, max |z| 1.43 (sz_root: -0.63662+-0.00800 vs ED -0.64810)  ms/sweep 0.0060
+sb       +reversal   seed 4:  16 quantities, max |z| 3.35 (E2: 0.39109+-0.00259 vs ED 0.39976)  ms/sweep 0.0097
+sb       +exchange   seed 1:  16 quantities, max |z| 3.03 (E2: 0.39040+-0.00309 vs ED 0.39976)  ms/sweep 0.0086
+sb       +exchange   seed 2:  16 quantities, max |z| 1.94 (Cv: 0.75336+-0.02540 vs ED 0.70414)  ms/sweep 0.0083
+sb       +exchange   seed 3:  16 quantities, max |z| 1.96 (Cv: 0.65545+-0.02490 vs ED 0.70414)  ms/sweep 0.0066
+sb       +exchange   seed 4:  16 quantities, max |z| 2.33 (n_root: 0.33757+-0.01020 vs ED 0.31377)  ms/sweep 0.0067
+sb       +rotate     seed 1:  16 quantities, max |z| 1.84 (sz_root: -0.63836+-0.00530 vs ED -0.64810)  ms/sweep 0.0101
+sb       +rotate     seed 2:  16 quantities, max |z| 1.21 (H_coup: -0.54949+-0.00599 vs ED -0.55675)  ms/sweep 0.0084
+sb       +rotate     seed 3:  16 quantities, max |z| 1.31 (fidsus[sz]: 0.22200+-0.00350 vs ED 0.22657)  ms/sweep 0.0102
+sb       +rotate     seed 4:  16 quantities, max |z| 1.44 (E2: 0.39587+-0.00271 vs ED 0.39976)  ms/sweep 0.0101
+sb       all         seed 1:  16 quantities, max |z| 0.98 (q: 1.64919+-0.02150 vs ED 1.67024)  ms/sweep 0.0066
+sb       all         seed 2:  16 quantities, max |z| 1.09 (q: 1.69789+-0.02540 vs ED 1.67024)  ms/sweep 0.0044
+sb       all         seed 3:  16 quantities, max |z| 2.32 (n_root: 0.32730+-0.00583 vs ED 0.31377)  ms/sweep 0.0075
+sb       all         seed 4:  16 quantities, max |z| 1.75 (J[sz]: 0.70941+-0.00588 vs ED 0.69911)  ms/sweep 0.0074
+qlm4     base+worm   seed 1:  16 quantities, max |z| 1.12 (Hoff_root: -2.96124+-0.03190 vs ED -2.92566)  ms/sweep 0.0089
+qlm4     base+worm   seed 2:  16 quantities, max |z| 1.45 (H_hop: -2.94410+-0.01270 vs ED -2.92566)  ms/sweep 0.0085
+qlm4     base+worm   seed 3:  16 quantities, max |z| 1.27 (Cv: 0.35088+-0.04180 vs ED 0.29765)  ms/sweep 0.0086
+qlm4     base+worm   seed 4:  16 quantities, max |z| 1.19 (Hoff_root: -2.88689+-0.03270 vs ED -2.92566)  ms/sweep 0.0079
+qlm4     default     seed 1:  16 quantities, max |z| 1.25 (E2avg: 0.21173+-0.00130 vs ED 0.21010)  ms/sweep 0.0083
+qlm4     default     seed 2:  16 quantities, max |z| 1.23 (Cv: 0.36595+-0.05570 vs ED 0.29765)  ms/sweep 0.0098
+qlm4     default     seed 3:  16 quantities, max |z| 2.37 (Eavg_root: 0.14798+-0.00192 vs ED 0.15253)  ms/sweep 0.0082
+qlm4     default     seed 4:  16 quantities, max |z| 2.02 (chiral_root: -0.19174+-0.00177 vs ED -0.19531)  ms/sweep 0.0093
+qlm4     +sep        seed 1:  16 quantities, max |z| 1.28 (Eavg: 0.16214+-0.00750 vs ED 0.15253)  ms/sweep 0.0067
+qlm4     +sep        seed 2:  16 quantities, max |z| 2.89 (E: -2.81794+-0.00931 vs ED -2.84487)  ms/sweep 0.0095
+qlm4     +sep        seed 3:  16 quantities, max |z| 0.74 (E2: 8.13273+-0.04750 vs ED 8.16770)  ms/sweep 0.0098
+qlm4     +sep        seed 4:  16 quantities, max |z| 2.10 (E: -2.86365+-0.00892 vs ED -2.84487)  ms/sweep 0.0098
+qlm4     +sub        seed 1:  16 quantities, max |z| 1.12 (Hoff_root: -2.96124+-0.03190 vs ED -2.92566)  ms/sweep 0.0098
+qlm4     +sub        seed 2:  16 quantities, max |z| 1.45 (H_hop: -2.94410+-0.01270 vs ED -2.92566)  ms/sweep 0.0093
+qlm4     +sub        seed 3:  16 quantities, max |z| 1.27 (Cv: 0.35088+-0.04180 vs ED 0.29765)  ms/sweep 0.0096
+qlm4     +sub        seed 4:  16 quantities, max |z| 1.19 (Hoff_root: -2.88689+-0.03270 vs ED -2.92566)  ms/sweep 0.0083
+qlm4     +reroot     seed 1:  16 quantities, max |z| 0.77 (E2avg_root: 0.20906+-0.00136 vs ED 0.21010)  ms/sweep 0.0099
+qlm4     +reroot     seed 2:  16 quantities, max |z| 1.00 (E2avg: 0.20900+-0.00111 vs ED 0.21010)  ms/sweep 0.0088
+qlm4     +reroot     seed 3:  16 quantities, max |z| 3.43 (E2avg: 0.21559+-0.00160 vs ED 0.21010)  ms/sweep 0.0106
+qlm4     +reroot     seed 4:  16 quantities, max |z| 1.35 (E2: 8.25271+-0.06300 vs ED 8.16770)  ms/sweep 0.0091
+qlm4     +reroot_hb  seed 1:  16 quantities, max |z| 1.76 (Eavg_root: 0.15640+-0.00219 vs ED 0.15253)  ms/sweep 0.0128
+qlm4     +reroot_hb  seed 2:  16 quantities, max |z| 1.28 (q: 5.81991+-0.02450 vs ED 5.85131)  ms/sweep 0.0124
+qlm4     +reroot_hb  seed 3:  16 quantities, max |z| 0.66 (chiral_root: -0.19693+-0.00246 vs ED -0.19531)  ms/sweep 0.0109
+qlm4     +reroot_hb  seed 4:  16 quantities, max |z| 1.06 (Eavg: 0.15491+-0.00225 vs ED 0.15253)  ms/sweep 0.0111
+qlm4     +reversal   seed 1:  16 quantities, max |z| 1.39 (Cv: 0.21590+-0.05880 vs ED 0.29765)  ms/sweep 0.0103
+qlm4     +reversal   seed 2:  16 quantities, max |z| 1.91 (Cv: 0.19209+-0.05530 vs ED 0.29765)  ms/sweep 0.0081
+qlm4     +reversal   seed 3:  16 quantities, max |z| 1.02 (Cv: 0.23545+-0.06070 vs ED 0.29765)  ms/sweep 0.0082
+qlm4     +reversal   seed 4:  16 quantities, max |z| 3.15 (Eavg_root: 0.21205+-0.01890 vs ED 0.15253)  ms/sweep 0.0089
+qlm4     +exchange   seed 1:  16 quantities, max |z| 2.34 (Cv: 0.55968+-0.11200 vs ED 0.29765)  ms/sweep 0.0073
+qlm4     +exchange   seed 2:  16 quantities, max |z| 1.56 (Cv: 0.20253+-0.06100 vs ED 0.29765)  ms/sweep 0.0088
+qlm4     +exchange   seed 3:  16 quantities, max |z| 2.63 (q: 5.94310+-0.03490 vs ED 5.85131)  ms/sweep 0.0101
+qlm4     +exchange   seed 4:  16 quantities, max |z| 1.06 (Cv: 0.23173+-0.06220 vs ED 0.29765)  ms/sweep 0.0094
+qlm4     +rotate     seed 1:  16 quantities, max |z| 2.28 (E2: 8.30655+-0.06080 vs ED 8.16770)  ms/sweep 0.0097
+qlm4     +rotate     seed 2:  16 quantities, max |z| 1.34 (chiral_root: -0.18995+-0.00401 vs ED -0.19531)  ms/sweep 0.0098
+qlm4     +rotate     seed 3:  16 quantities, max |z| 1.66 (E: -2.83033+-0.00876 vs ED -2.84487)  ms/sweep 0.0097
+qlm4     +rotate     seed 4:  16 quantities, max |z| 1.04 (Cv: 0.24266+-0.05270 vs ED 0.29765)  ms/sweep 0.0095
+qlm4     all         seed 1:  16 quantities, max |z| 1.24 (E: -2.85908+-0.01150 vs ED -2.84487)  ms/sweep 0.0103
+qlm4     all         seed 2:  16 quantities, max |z| 1.57 (chiral_root: -0.19214+-0.00202 vs ED -0.19531)  ms/sweep 0.0097
+qlm4     all         seed 3:  16 quantities, max |z| 1.49 (E2avg_root: 0.20828+-0.00122 vs ED 0.21010)  ms/sweep 0.0098
+qlm4     all         seed 4:  16 quantities, max |z| 2.23 (Eavg_root: 0.14800+-0.00203 vs ED 0.15253)  ms/sweep 0.0085
+
+5236 comparisons: fraction |z|>2 = 0.080 (Gaussian 0.046), |z|>3 = 0.0304 (Gaussian 0.0027), max 51.99
+
+per (model, moves, quantity): seed-combined z = sum z / sqrt(n), listed if |z| > 3:
+  ('ring_pi', '+exchange', 'Cv'): combined z -4.90 from ['-1.4', '-4.9', '-0.9', '-2.6']
+  ('ring_pi', '+exchange', 'H_Sx'): combined z -14.17 from ['+0.1', '-28.7', '-0.0', '+0.2']
+  ('ring_pi', '+exchange', 'Hdiag_root'): combined z -5.02 from ['-1.7', '-4.1', '+1.9', '-6.2']
+  ('ring_pi', '+exchange', 'Hoff'): combined z +5.10 from ['+1.6', '+5.7', '-1.6', '+4.5']
+  ('ring_pi', '+exchange', 'Hoff_root'): combined z +5.10 from ['+1.6', '+5.7', '-1.6', '+4.5']
+  ('ring_pi', '+exchange', 'docc'): combined z -3.80 from ['-0.1', '-7.2', '+2.2', '-2.5']
+  ('ring_pi', '+exchange', 'docc_root'): combined z -5.20 from ['-0.5', '-3.6', '+2.0', '-8.2']
+  ('ring_pi', '+reroot', 'Cv'): combined z -6.29 from ['+0.6', '+1.0', '-10.0', '-4.2']
+  ('ring_pi', '+reroot', 'E'): combined z +15.20 from ['+0.0', '-0.3', '+30.3', '+0.4']
+  ('ring_pi', '+reroot', 'E2'): combined z -17.00 from ['+0.2', '+0.5', '-33.8', '-0.8']
+  ('ring_pi', '+reroot', 'Ediag'): combined z -10.39 from ['-0.3', '-0.3', '-21.5', '+1.3']
+  ('ring_pi', '+reroot', 'H_Sx'): combined z +6.66 from ['-1.2', '+0.4', '+13.8', '+0.3']
+  ('ring_pi', '+reroot', 'H_kin'): combined z +7.21 from ['-0.8', '+0.3', '+15.6', '-0.7']
+  ('ring_pi', '+reroot', 'H_ssh'): combined z +12.08 from ['+0.8', '-0.3', '+24.2', '-0.6']
+  ('ring_pi', '+reroot', 'Hdiag'): combined z -10.39 from ['-0.3', '-0.3', '-21.5', '+1.3']
+  ('ring_pi', '+reroot', 'Hdiag_root'): combined z -10.07 from ['-0.2', '-0.3', '-21.0', '+1.3']
+  ('ring_pi', '+reroot', 'Hoff'): combined z +14.77 from ['+0.1', '-0.0', '+29.9', '-0.5']
+  ('ring_pi', '+reroot', 'Hoff_root'): combined z +14.77 from ['+0.1', '-0.0', '+29.9', '-0.5']
+  ('ring_pi', '+reroot', 'SzSz0'): combined z -4.67 from ['+0.3', '-1.4', '-10.4', '+2.2']
+  ('ring_pi', '+reroot', 'SzSz0_root'): combined z -3.78 from ['+0.3', '-1.2', '-8.9', '+2.2']
+  ('ring_pi', '+reroot', 'docc'): combined z -8.53 from ['-0.5', '-0.8', '-18.5', '+2.8']
+  ('ring_pi', '+reroot', 'docc_root'): combined z -6.24 from ['-0.3', '-0.7', '-14.3', '+2.8']
+  ('ring_pi', '+reroot', 'nph'): combined z -10.03 from ['-0.2', '-0.0', '-20.5', '+0.7']
+  ('ring_pi', '+reroot', 'nph_root'): combined z -10.07 from ['-0.2', '+0.0', '-20.6', '+0.7']
+  ('ring_pi', '+reroot', 'q'): combined z -14.75 from ['-0.1', '+0.0', '-29.9', '+0.5']
+  ('ring_pi', '+reroot_hb', 'Cv'): combined z -21.28 from ['+0.6', '+1.0', '-16.6', '-27.6']
+  ('ring_pi', '+reroot_hb', 'E'): combined z -6.77 from ['+0.5', '+0.9', '-4.2', '-10.8']
+  ('ring_pi', '+reroot_hb', 'E2'): combined z +3.35 from ['-0.2', '-0.8', '+1.5', '+6.2']
+  ('ring_pi', '+reroot_hb', 'Ediag'): combined z +22.94 from ['-0.6', '-0.4', '+22.0', '+24.9']
+  ('ring_pi', '+reroot_hb', 'H_Kflip'): combined z +3.88 from ['-0.5', '+0.1', '+0.3', '+7.8']
+  ('ring_pi', '+reroot_hb', 'H_Sx'): combined z +6.79 from ['+1.2', '+1.6', '+5.9', '+4.9']
+  ('ring_pi', '+reroot_hb', 'H_kin'): combined z +12.66 from ['+0.7', '+0.3', '+15.0', '+9.4']
+  ('ring_pi', '+reroot_hb', 'H_ssh'): combined z -35.94 from ['+0.2', '+0.4', '-38.3', '-34.1']
+  ('ring_pi', '+reroot_hb', 'Hdiag'): combined z +22.94 from ['-0.6', '-0.4', '+22.0', '+24.9']
+  ('ring_pi', '+reroot_hb', 'Hdiag_root'): combined z +22.70 from ['-0.6', '-0.2', '+21.9', '+24.4']
+  ('ring_pi', '+reroot_hb', 'Hoff'): combined z -16.32 from ['+0.6', '+0.7', '-12.7', '-21.1']
+  ('ring_pi', '+reroot_hb', 'Hoff_root'): combined z -16.32 from ['+0.6', '+0.7', '-12.7', '-21.1']
+  ('ring_pi', '+reroot_hb', 'SzSz0'): combined z +5.52 from ['-1.4', '-0.8', '-3.1', '+16.4']
+  ('ring_pi', '+reroot_hb', 'SzSz0_root'): combined z +6.27 from ['-1.2', '-0.7', '-2.0', '+16.5']
+  ('ring_pi', '+reroot_hb', 'docc'): combined z +7.10 from ['-0.6', '-0.5', '+0.2', '+15.1']
+  ('ring_pi', '+reroot_hb', 'docc_root'): combined z +7.00 from ['-0.8', '+0.3', '+0.3', '+14.2']
+  ('ring_pi', '+reroot_hb', 'nph'): combined z +23.46 from ['-0.5', '-0.4', '+25.7', '+22.1']
+  ('ring_pi', '+reroot_hb', 'nph_root'): combined z +23.32 from ['-0.5', '-0.4', '+25.6', '+21.9']
+  ('ring_pi', '+reroot_hb', 'q'): combined z +16.31 from ['-0.5', '-0.7', '+12.8', '+21.1']
+  ('ring_pi', '+sep', 'Cv'): combined z -5.55 from ['-9.3', '-0.2', '-0.5', '-1.1']
+  ('ring_pi', '+sep', 'H_kin'): combined z -3.14 from ['-7.1', '+0.0', '+0.7', '+0.1']
+  ('ring_pi', '+sep', 'Hdiag_root'): combined z -8.56 from ['-19.7', '-1.0', '+2.7', '+0.8']
+  ('ring_pi', '+sep', 'Hoff'): combined z +4.39 from ['+10.6', '+1.0', '-2.0', '-0.8']
+  ('ring_pi', '+sep', 'Hoff_root'): combined z +4.39 from ['+10.6', '+1.0', '-2.0', '-0.8']
+  ('ring_pi', '+sep', 'SzSz0'): combined z +4.55 from ['+8.4', '-0.3', '+0.7', '+0.3']
+  ('ring_pi', '+sep', 'SzSz0_root'): combined z +3.17 from ['+3.4', '-0.2', '+1.9', '+1.3']
+  ('ring_pi', '+sep', 'docc'): combined z -5.38 from ['-11.2', '-1.3', '+1.7', '+0.0']
+  ('ring_pi', 'base+worm', 'Cv'): combined z -5.38 from ['-4.8', '+0.1', '-5.2', '-0.9']
+  ('ring_pi', 'base+worm', 'E'): combined z -5.60 from ['-6.4', '-0.6', '-4.3', '+0.1']
+  ('ring_pi', 'base+worm', 'E2'): combined z +4.57 from ['+5.0', '+0.6', '+3.8', '-0.2']
+  ('ring_pi', 'base+worm', 'Ediag'): combined z +12.29 from ['+12.0', '+1.8', '+10.1', '+0.7']
+  ('ring_pi', 'base+worm', 'H_Kflip'): combined z +8.81 from ['+10.2', '+1.9', '+6.5', '-1.0']
+  ('ring_pi', 'base+worm', 'H_Sx'): combined z -3.68 from ['+0.3', '-0.9', '-5.1', '-1.7']
+  ('ring_pi', 'base+worm', 'H_kin'): combined z -6.19 from ['-5.7', '-1.3', '-6.2', '+0.8']
+  ('ring_pi', 'base+worm', 'H_ssh'): combined z -8.55 from ['-10.4', '-0.9', '-5.7', '-0.1']
+  ('ring_pi', 'base+worm', 'Hdiag'): combined z +12.29 from ['+12.0', '+1.8', '+10.1', '+0.7']
+  ('ring_pi', 'base+worm', 'Hdiag_root'): combined z +19.04 from ['-15.5', '+1.2', '+52.0', '+0.5']
+  ('ring_pi', 'base+worm', 'Hoff'): combined z -14.03 from ['-1.0', '-1.2', '-25.5', '-0.4']
+  ('ring_pi', 'base+worm', 'Hoff_root'): combined z -14.03 from ['-1.0', '-1.2', '-25.5', '-0.4']
+  ('ring_pi', 'base+worm', 'SzSz0'): combined z +13.18 from ['+14.5', '+1.7', '+9.8', '+0.4']
+  ('ring_pi', 'base+worm', 'docc'): combined z +16.51 from ['-2.2', '+2.5', '+32.7', '+0.1']
+  ('ring_pi', 'base+worm', 'nph'): combined z +11.21 from ['+13.7', '+1.4', '+6.4', '+0.9']
+  ('ring_pi', 'base+worm', 'nph_root'): combined z +20.13 from ['+27.9', '+0.9', '+9.6', '+1.9']
+  ('ring_pi', 'base+worm', 'q'): combined z +8.10 from ['+7.9', '+1.2', '+6.8', '+0.3']
+  ('sb', '+exchange', 'E2'): combined z -3.33 from ['-3.0', '-0.1', '-1.7', '-1.8']

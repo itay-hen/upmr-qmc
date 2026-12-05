@@ -13,6 +13,7 @@ visited energies. No time discretization is involved.
 
 | file | what it is |
 |---|---|
+| `general/` | **`upmr`, the general sampler** (newest): every update of the paper including relation-group refresh, double-precision Opitz kernel, off-diagonal observables, imaginary-time correlators, susceptibilities and fidelity susceptibility, Pauli-string input compatible with the spin-1/2 PMR-QMC code, and exact-enumeration/ED test suites. See `general/README.md`. |
 | `upmr_gen.cpp` | **model-agnostic sampler.** Reads a Hamiltonian as operator strings and derives the decomposition, inverse labels, and subcycle templates automatically. Supports fermions (Jordan–Wigner signs on the fly), spins of any S, and bosons with a cutoff, mixed freely; complex amplitudes; canonical (fixed-N) or grand-canonical sampling. |
 | `gen_models.py` | model front end: writes spec files for `upmr_gen` and computes an independent ED reference from explicit sparse matrices. Contains the spin–boson, three-label, fermion–spin–boson (optionally with 1/r interactions, `V`), and U(1) quantum-link (`qlm`) models of the paper; references by full ED or by quantum typicality (`--method typ --R 256`) for sectors too large for ED. |
 | `upmr_qmc.cpp` | earlier hand-coded sampler for the spin–boson benchmarks (Sec. "Benchmark application"). |
@@ -98,4 +99,5 @@ returning a wrong weight. `q_max` in each output reports the largest expansion o
 
 ## License
 
-MIT, see `LICENSE`.
+MIT, see `LICENSE`, except `general/divdiff.hpp`, which is the Gupta–Barash–Hen divided-difference code
+(Comput. Phys. Commun. 254, 107385 (2020)) with small additions and remains under CC BY 4.0, as stated in its header.

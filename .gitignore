@@ -5,3 +5,7 @@ __pycache__/
 .DS_Store
 upmr_gen_*
 nl/upmr_gen_*
+general/upmr
+general/tests/kernel_check
+general/tests/kernel_extreme
+general/tests/kernel_opitz
