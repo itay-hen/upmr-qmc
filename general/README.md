@@ -112,19 +112,38 @@ them for long-autocorrelation observables.
 
 ## Weight evaluation and performance
 
-Every proposal is evaluated from scratch with a double-precision balanced Opitz kernel (`opitz.hpp`), which is
-cheap and fully vectorizable; equal-time measurements use the same kernel (one divided difference per needed
-quantity). The Gupta–Barash–Hen extended-range engine (`divdiff.hpp`) is used for correlator prefix arrays and is
-available for the chain with `--kernel gbh` (incremental adds/removals). Both agree to ~1e-13 for q ≤ 500 and
-β·spread ≤ 8000 (`tests/kernel_opitz.cpp`); the double kernel keeps its running sum on a separate logarithmic scale,
-which fixes the overflow of `../edd.h` at β·spread of several hundred.
+**Default (`--kernel dds`): node updates.** The node multiset of the current walk is held as the Taylor state of
+*Divided Differences* (I. Hen), Sec. 9.4, `ddstate.hpp`: w_m = q! h_m(x − σ)/(m+q)!, x = −βE, m ≤ M with
+M ≈ e·β(E_max − E_min) + 40, independent of q. Adding a node costs O(M) and is stable; removing one costs O(M) and is
+not, so a running error bound is carried and a proposal whose bound exceeds 1e-10 of the value is evaluated afresh.
+Local moves (swap, pair and separated-pair moves, re-rooting, worm, subcycle replacement) therefore cost O(M) in the
+weight instead of O(q·K). Proposals that change many nodes (basis moves change every energy) are valued with the
+Opitz kernel, which is faster than building a state, and the state is rebuilt only if they are accepted. The
+equal-time estimators use two state builds: the prefix and suffix lists come from one forward and one backward build,
+and every ω_k = F[X + E_k]/(βF[X]) is one trial addition, O(qM) in total instead of one O(q²) divided difference per
+distinct node. Builds add eight nodes at a time along a wavefront so that the sequential recurrences in m run in
+parallel; ω trial additions are interleaved the same way. Spreads with β·spread > 600 fall back to the Opitz kernel.
+
+**`--kernel opitz`:** every proposal is evaluated from scratch with a double-precision balanced Opitz kernel
+(`opitz.hpp`), which is cheap and fully vectorizable. **`--kernel gbh`:** the Gupta–Barash–Hen extended-range engine
+(`divdiff.hpp`), updated incrementally; it is also used for correlator prefix arrays. The kernels agree to ~1e-13
+for q ≤ 500 and β·spread ≤ 8000 (`tests/kernel_opitz.cpp`, `tests/kernel_dds.cpp`); the Opitz kernel keeps its running
+sum on a separate logarithmic scale, which fixes the overflow of `../edd.h` at β·spread of several hundred.
 
 Moves recompute only the states, energies and amplitudes inside the changed window.
 
-| benchmark (single core) | ms per sweep / efficiency |
-|---|---|
-| U(1) QLM, L = 16, β = 4 | `upmr` 0.21 ms, `upmr_gen` 0.71 ms, `upmr --kernel gbh` 1.4 ms |
-| TFIM chain N = 12, β = 2, energy | `upmr` 37× higher 1/(σ²·t_CPU) than the spin-1/2 PMR-QMC code |
+| benchmark (single core, CPU ms per sweep) | `upmr_gen` | `upmr --kernel opitz` | `upmr` (dds) |
+|---|---|---|---|
+| U(1) QLM, L = 16, β = 4 | 0.71¹ | 0.31 | 0.17 |
+| U(1) QLM, L = 32, β = 4 | | 1.21 | 0.40 |
+| molecule + Wilson chain + plasmon, L = 4, β = 38.7 | 1.7–2.1 | 0.36–0.37 | 0.33–0.34 |
+| molecule + Wilson chain + plasmon, L = 16, β = 38.7 | 6.2–6.4 | 0.84–1.11 | 0.90–0.95 |
+
+¹ earlier run on an idle machine; all other entries were measured side by side under the same load.
+
+TFIM chain N = 12, β = 2, energy: `upmr` has 37× higher 1/(σ²·t_CPU) than the spin-1/2 PMR-QMC code. In the
+molecule benchmark about half of the weight evaluations are basis moves, which change every energy and cost the same
+with both kernels; the remaining cost is dominated by them (tracing the walk and one full divided difference each).
 
 ## Tests (`tests/`)
 
@@ -136,13 +155,13 @@ Moves recompute only the states, energies and amplitudes inside the changed wind
   a fermion/spin-1/boson model with complex hopping, the three-label spin–boson model, a flux-π Hubbard ring
   with a spin-1 and a boson, a spin–boson pair, and the U(1) quantum link model), against ED, several seeds.
 * `--check N` — every N steps, recompute the weight from scratch and compare with the incremental bookkeeping.
-* `kernel_check.cpp`, `kernel_extreme.cpp`, `kernel_opitz.cpp` — the two kernels against each other, against `edd.h` and against
-  60-digit arithmetic.
+* `kernel_check.cpp`, `kernel_extreme.cpp`, `kernel_opitz.cpp` — the kernels against each other, against `edd.h` and against
+  60-digit arithmetic; `kernel_dds.cpp` — random walks of node additions and removals against the Opitz kernel.
 
 ## Files
 
 `model.hpp` (components, operators, labels, templates, observable tails), `sampler.hpp` (configuration, moves,
-incremental kernel), `measure.hpp` (estimators), `upmr.cpp` (driver), `opitz.hpp` (double-precision kernel), `divdiff.hpp` (Gupta–Barash–Hen divided
+incremental kernel), `measure.hpp` (estimators), `upmr.cpp` (driver), `opitz.hpp` (double-precision kernel), `ddstate.hpp` (node-update Taylor state), `divdiff.hpp` (Gupta–Barash–Hen divided
 differences, CC BY 4.0, with small additions), `edd.h` (balanced Opitz kernel, used by the tests).
 
 ## License

@@ -34,6 +34,41 @@ struct Measure {
     std::map<double, double> omega;                 // u -> omega
     std::vector<double> lgP, lgS;                   // log|F[0..j]|, log|F[j..q]|
     double logF = 0;
+    DDState DM; std::vector<double> mx, mlog, mu_, mout; // node-state scratch for the measurement
+
+    // Equal-time quantities from two node-state builds (Sec. 9.4 of the divided-differences book): adding nodes is
+    // stable, so the prefix lists E_0..E_n are read off during one forward build, the suffix lists E_L..E_q during
+    // one backward build, and every omega_k = F[X+E_k]/(beta F[X]) is one trial addition to the full state:
+    // O(q M) in all, instead of one O(q^2) divided difference per distinct node. Returns false (caller uses the
+    // Opitz kernel) when beta times the energy spread exceeds DDState::SMAX.
+    bool dds_scalars(int q, double& H, double& H2) {
+        const std::vector<double>& E = s.En; mx.resize(q + 1); double lo = 0, hi = 0;
+        for (int i = 0; i <= q; i++) { mx[i] = -beta * E[i]; if (!i || mx[i] < lo) lo = mx[i]; if (!i || mx[i] > hi) hi = mx[i]; }
+        if (hi - lo > DDState::SMAX) return false;
+        const double lb = s.lbeta; const int need = std::max(2, need_P ? maxl_all : 0);
+        // forward: mlog[n] = log|F[E_0..E_{n-1}]| for n >= q+1-need
+        mlog.assign(q + 2, -INFINITY); DM.reset(lo, hi, 0.0);
+        { int n0 = std::max(0, q + 1 - need - 1); DM.add_many(mx.data(), n0);
+          for (int i = n0; i <= q; i++) { DM.add_fast(mx[i]); int n = i + 1; if (n >= q + 1 - need) mlog[n] = DM.log_value() + i * lb; } }
+        logF = mlog[q + 1];
+        H = E[q]; H2 = E[q] * E[q];
+        if (q >= 1) {
+            double r1 = -std::exp(mlog[q] - logF); H += r1; H2 += (E[q] + E[q - 1]) * r1;
+            if (q >= 2) H2 += std::exp(mlog[q - 1] - logF);
+        }
+        // omega for the distinct nodes
+        mu_.assign(mx.begin(), mx.end()); std::sort(mu_.begin(), mu_.end()); mu_.erase(std::unique(mu_.begin(), mu_.end()), mu_.end());
+        mout.resize(mu_.size()); DM.add_logs(mu_.data(), mu_.size(), mout.data());
+        omega.clear();
+        for (size_t i = 0; i < mu_.size(); i++) omega[mu_[i]] = std::exp(mout[i] + (q + 1) * lb - logF) / beta;
+        if (need_P) {
+            lgP.assign(q + 1, -INFINITY); lgS.assign(q + 1, -INFINITY); lgP[q] = lgS[0] = logF;
+            for (int L = 1; L <= maxl_all && L <= q; L++) lgP[q - L] = mlog[q - L + 1];
+            DM.reset(lo, hi, 0.0);
+            for (int i = q; i >= 1; i--) { DM.add_fast(mx[i]); int L = i; if (L <= maxl_all) lgS[L] = DM.log_value() + (q - L) * lb; }
+        }
+        return true;
+    }
 
     Measure(const Model& mm, Sampler& ss) : m(mm), s(ss), beta(ss.beta) { D1 = new divdiff(64, 8); D2 = new divdiff(64, 8); }
     ~Measure() { delete D1; delete D2; }
@@ -123,7 +158,8 @@ struct Measure {
         v[i_sign] = p; v[i_sign_im] = ph.imag(); v[i_q] = p * q;
         for (int t : s.word) v[i_tag0 + m.labels[t].tag] += -p / beta;
         double H, H2;
-        if (s.use_opitz) {
+        if (s.use_dds && dds_scalars(q, H, H2)) {
+        } else if (s.use_opitz) {
             // every quantity below is one full divided difference in double precision (opitz.hpp)
             const std::vector<double>& E = s.En; OpitzScratch& W = s.OW;
             auto ld = [&](const double* x, int n) { return log_dd(x, n, beta, W); };

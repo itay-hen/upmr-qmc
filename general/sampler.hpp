@@ -9,6 +9,7 @@
 #include "divdiff.hpp"
 #include "model.hpp"
 #include "opitz.hpp"
+#include "ddstate.hpp"
 #include <chrono>
 
 enum MoveId { MV_BASIS, MV_BASISLAB, MV_SWAP, MV_PAIR_INS, MV_PAIR_DEL, MV_SEP_INS, MV_SEP_DEL, MV_SUB, MV_REROOT, MV_REROOT_HB,
@@ -36,6 +37,21 @@ struct Sampler {
     // double-precision balanced Opitz kernel, and the incremental object K is rebuilt only when a measurement
     // needs it; otherwise K is updated incrementally (add / remove / replace one value).
     bool use_opitz = true, kstale = false; OpitzScratch OW;
+    // use_dds (default): the current node multiset is also held as a Taylor state (ddstate.hpp) that local moves
+    // update by adding and removing nodes in O(M) operations, M ~ e beta (E_max - E_min) + 40, independent of q.
+    // A running error bound decides when a proposal is rebuilt from its node list; spreads beyond DDState::SMAX
+    // fall back to the Opitz kernel.
+    bool use_dds = true, dstale = true; DDState DS, DS2; std::vector<double> dx;
+    double dds_tol = 1e-10; long dds_upd = 0, dds_rebuild = 0, dds_fallback = 0;
+    bool dds_build(DDState& D, const std::vector<double>& Ex) {
+        int n = Ex.size(); dx.resize(n); double lo = 0, hi = 0;
+        for (int i = 0; i < n; i++) { dx[i] = -beta * Ex[i]; if (!i || dx[i] < lo) lo = dx[i]; if (!i || dx[i] > hi) hi = dx[i]; }
+        double sp = hi - lo;
+        if (sp + 0.15 * sp + 4 > DDState::SMAX) { D.valid = false; return false; }
+        D.reset(lo - 0.05 * sp - 1, hi, 0.15 * sp + 4);
+        D.add_many(dx.data(), n);
+        D.seal(); return true;
+    }
     int kmode = 0, kn = 0; double kx = 0, ky = 0; std::vector<double> krem, kadd;
     // templates
     std::vector<Templ> templ; std::vector<int> tinv;
@@ -76,11 +92,12 @@ struct Sampler {
     void full_rebuild() {
         if (!trace(root, word, S, En, A)) die("initial configuration has zero weight");
         amp_sums(A, logAmp, phAmp); closed = closed_of(S, q());
-        kbuild(K, En); kstale = false; logG = use_opitz ? logG_opitz(En) : logG_of(K); logW = logW_of(logAmp, logG, q(), closed);
+        kbuild(K, En); kstale = false; dstale = true; logG = use_opitz ? logG_opitz(En) : logG_of(K); logW = logW_of(logAmp, logG, q(), closed);
     }
     double logG_opitz(const std::vector<double>& Ex) { return log_dd(&Ex[0], Ex.size(), beta, OW) - (Ex.size() - 1) * lbeta; }
     void refresh_kernel() {
-        if (use_opitz) { logG = logG_opitz(En); kstale = true; }
+        if (use_dds && dds_build(DS, En)) { dstale = false; logG = DS.log_value(); kstale = true; }
+        else if (use_opitz) { logG = logG_opitz(En); kstale = true; dstale = true; }
         else { kbuild(K, En); logG = logG_of(K); }
         logW = logW_of(logAmp, logG, q(), closed);
     }
@@ -93,6 +110,22 @@ struct Sampler {
         kmode = 0;
         if (rem.empty() && add.empty()) return logG;
         if (rem.size() == 1 && add.size() == 1 && rem[0] == add[0]) return logG;
+        if (use_dds) {
+            if (dstale) { dstale = false; if (!dds_build(DS, En)) dds_fallback++; }
+            if (DS.valid) {
+                bool ok = (int)(rem.size() + add.size()) <= std::max(4, q() / 8);
+                for (double e : add) if (!DS.covers(-beta * e)) ok = false;
+                if (ok) {
+                    DS2.w = DS.w; DS2.e = DS.e; DS2.ord = DS.ord; DS2.M = DS.M; DS2.sig = DS.sig; DS2.xmax_ok = DS.xmax_ok; DS2.valid = true;
+                    for (double e : add) DS2.add(-beta * e);
+                    for (double e : rem) DS2.remove(-beta * e);
+                    if (DS2.accurate(dds_tol)) { dds_upd++; kmode = 6; return DS2.log_value(); }
+                }
+            }
+            // the move changes many nodes, or the update was not accurate enough: value the proposal with the
+            // (vectorized) Opitz kernel and rebuild the state only if the proposal is accepted
+            dds_rebuild++; kmode = 5; return logG_opitz(fullnew);
+        }
         if (use_opitz) { kmode = 5; return logG_opitz(fullnew); }
         if (rem.empty() && add.size() <= 4) {
             for (double e : add) K->AddElement(-beta * e);
@@ -118,7 +151,8 @@ struct Sampler {
     void kcommit() {
         if (kmode == 2) { if (!K->RemoveValue(kx)) die("kernel: commit value not found"); K->AddElement(ky); }
         else if (kmode == 4) std::swap(K, K2);
-        else if (kmode == 5) kstale = true;
+        else if (kmode == 5) { kstale = true; dstale = true; }
+        else if (kmode == 6) { std::swap(DS, DS2); kstale = true; }
         kmode = 0;
     }
     void krollback() {
@@ -139,7 +173,7 @@ struct Sampler {
             word.swap(word2); S.swap(S2); En.swap(En2); A.swap(A2);
             if (rootchange) root = root2;
             logAmp = logAmp2; phAmp = phAmp2; closed = closed2;
-            logG = (km == 5 || (km == 0 && use_opitz)) ? lg2 : logG_of(K); logW = logW_of(logAmp, logG, q(), closed);
+            logG = (km == 5 || km == 6 || (km == 0 && use_opitz)) ? lg2 : logG_of(K); logW = logW_of(logAmp, logG, q(), closed);
             acc[id]++; if (q() > qmax) qmax = q();
             return true;
         }
@@ -313,7 +347,7 @@ struct Sampler {
         if (k == 0) { acc[MV_REROOT_HB]++; return; }
         rerooted(k); std::vector<int> r2(st(k), st(k) + nc);
         word.swap(word2); S.swap(S2); En.swap(En2); A.swap(A2); root = r2;
-        if (use_opitz) { logG = logG_opitz(En); kstale = true; }
+        if (use_opitz) { logG = logG_opitz(En); kstale = true; dstale = true; }
         else { if (!K->RemoveValue(u0)) die("reroot_hb: value not found"); K->AddElement(-beta * En[0]); logG = logG_of(K); }
         logW = logW_of(logAmp, logG, q(), closed);
         acc[MV_REROOT_HB]++;

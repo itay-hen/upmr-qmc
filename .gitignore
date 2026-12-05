@@ -9,3 +9,4 @@ general/upmr
 general/tests/kernel_check
 general/tests/kernel_extreme
 general/tests/kernel_opitz
+general/tests/kernel_dds

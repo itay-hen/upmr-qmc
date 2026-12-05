@@ -28,7 +28,8 @@ static void usage() {
 "  --tmax 3|4            relation templates for subcycle replacement; --mu X worm multiplier (default: tuned)\n"
 "  --corr A:B --tau t1,t2,...   imaginary-time correlator C_AB(tau) = <A(tau) B>\n"
 "  --chi A:B             int_0^beta C_AB(tau) dtau;    --fidsus A   fidelity susceptibility for H = H0 + lambda A\n"
-"  --kernel opitz|gbh    weight evaluation: full double-precision kernel per proposal (default) or incremental\n"
+"  --kernel dds|opitz|gbh weight evaluation: node-addition Taylor state updated per move (default), full\n"
+"                        double-precision Opitz kernel per proposal, or incremental Gupta-Barash-Hen\n"
 "  --check N             every N steps, recompute the weight from scratch and compare (debug)\n"
 "  --qhist L             histogram of q at closed visits (tests)\n"
 "  --enumerate L         exact sums over all closed configurations with q <= L (tests; tiny systems only)\n");
@@ -48,7 +49,8 @@ int main(int argc, char** argv) {
     double beta = argd("--beta", 1.0);
     unsigned long seed = (unsigned long)argd("--seed", 1);
     Sampler S(m, beta, seed);
-    S.use_opitz = arg("--kernel", "opitz") == "opitz"; S.full_rebuild();
+    { std::string kk = arg("--kernel", "dds"); if (kk != "dds" && kk != "opitz" && kk != "gbh") die("--kernel dds|opitz|gbh");
+      S.use_dds = kk == "dds"; S.use_opitz = kk != "gbh"; } S.full_rebuild();
     // moves
     std::string ml = arg("--moves", "basis,basislab,swap,pair,sep,reroot,sub,worm");
     MoveSet& mv = S.mv; mv = MoveSet{false, false, false, false, false, false, false, false, false, false, false, false, false};
@@ -217,6 +219,9 @@ int main(int argc, char** argv) {
       int bs = std::max(1, Nn / 50), nb = Nn / bs; double vb = 0;
       for (int b = 0; b < nb; b++) { double s = 0; for (int i = 0; i < bs; i++) s += Eser[b * bs + i]; s /= bs; vb += (s - mu_) * (s - mu_); }
       vb /= std::max(1, nb); tau = var > 0 ? 0.5 * vb * bs / var : 0; }
+    if (S.use_dds) { long t = S.dds_upd + S.dds_rebuild;
+        printf("# dds kernel: %ld proposals, incremental %.4f, Opitz (many nodes changed or inaccurate) %.4f, state builds beyond range %ld, M %d\n", t,
+               t ? S.dds_upd / (double)t : 0.0, t ? S.dds_rebuild / (double)t : 0.0, S.dds_fallback, S.DS.M); }
     printf("# steps_per_sweep %ld sweeps %ld closed_frac %.4f ms_per_sweep %.4f cpu_ms_per_sweep %.4f tau_int_E %.2f q_max %ld\n",
            nsteps, nsweep, (double)nclosed_tot / nsweep, 1e3 * secs / nsweep, 1e3 * cpus / nsweep, tau, S.qmax);
     if (check_every) printf("# check: %ld comparisons, max deviation %.3g\n", nchecks, check_max);
