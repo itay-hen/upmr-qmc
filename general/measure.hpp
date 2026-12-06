@@ -105,6 +105,22 @@ struct Measure {
         D->Build(&u[0], n); double lc = std::log(c);
         for (int j = 0; j < n; j++) lg[j] = D->divdiffs[j].logabs() - std::lgamma(j + 1.0) + j * lc;
     }
+    // Same as prefix() from one node-state build (additions only, one snapshot per node): O(n M) instead of the
+    // extended-range O(n^2) build. Returns false when c times the spread exceeds DDState::SMAX.
+    DDState DC, DF, DT; std::vector<double> cx;
+    bool dprefix(const double* E, int n, double c, std::vector<double>& lg) {
+        lg.assign(n, -INFINITY);
+        if (c <= 0) { lg[0] = 0; return true; }
+        cx.resize(n); double lo = 0, hi = 0;
+        for (int i = 0; i < n; i++) { cx[i] = -c * E[i]; if (!i || cx[i] < lo) lo = cx[i]; if (!i || cx[i] > hi) hi = cx[i]; }
+        if (hi - lo > DDState::SMAX) return false;
+        DC.reset(lo, hi, 0.0); const double lc = std::log(c);
+        for (int j = 0; j < n; j++) { DC.add_fast(cx[j]); lg[j] = DC.log_value() + j * lc; }
+        return true;
+    }
+    void pre(divdiff* D, const std::vector<double>& E, double c, std::vector<double>& lg) {
+        if (!(s.use_dds && dprefix(E.data(), E.size(), c, lg))) prefix(D, E, c, lg);
+    }
     static double sgn(int nnodes) { return (nnodes - 1) & 1 ? -1.0 : 1.0; }
     // ratio f(numerator nodes)/F[X] as a signed double, given log magnitudes and node counts
     double ratio(double lgnum, int nnum) const { int q = s.q(); return sgn(nnum) * sgn(q + 1) * std::exp(lgnum - logF); }
@@ -221,8 +237,8 @@ struct Measure {
             std::vector<double> Er(E.rbegin(), E.rend());
             for (size_t ti = 0; ti < taus.size(); ti++) {
                 double tau = taus[ti]; std::vector<std::vector<double>> P(lBmax + 1); std::vector<double> St, Sx;
-                for (int lB = 0; lB <= lBmax && lB <= q; lB++) { std::vector<double> El(E.begin() + lB, E.end()); prefix(D1, El, tau, P[lB]); }
-                prefix(D2, Er, beta - tau, Sx); St.assign(q + 1, 0); for (int j = 0; j <= q; j++) St[j] = Sx[q - j];
+                for (int lB = 0; lB <= lBmax && lB <= q; lB++) { std::vector<double> El(E.begin() + lB, E.end()); pre(D1, El, tau, P[lB]); }
+                pre(D2, Er, beta - tau, Sx); St.assign(q + 1, 0); for (int j = 0; j <= q; j++) St[j] = Sx[q - j];
                 for (size_t ci = 0; ci < corr.size(); ci++) {
                     auto& a = get(corr[ci].first); auto& bb = get(corr[ci].second);
                     cplx c = 0;
@@ -245,7 +261,19 @@ struct Measure {
         if (!sus.empty()) {
             std::map<double, double> lg1;           // log|F[nodes 1..q + E]|
             double lgF1 = 0;
-            if (q > 0) {
+            bool done = false;
+            if (q > 0 && s.use_dds) {                  // one node-state build over nodes 1..q, one trial addition per distinct node
+                std::vector<double> u(q); double lo = 0, hi = 0;
+                for (int i = 0; i < q; i++) { u[i] = -beta * E[i + 1]; if (!i || u[i] < lo) lo = u[i]; if (!i || u[i] > hi) hi = u[i]; }
+                if (hi - lo <= DDState::SMAX) {
+                    DC.reset(lo, hi, 0.0); DC.add_many(u.data(), q); lgF1 = DC.log_value() + (q - 1) * s.lbeta;
+                    std::vector<double> ud(u); std::sort(ud.begin(), ud.end()); ud.erase(std::unique(ud.begin(), ud.end()), ud.end());
+                    std::vector<double> o(ud.size()); DC.add_logs(ud.data(), ud.size(), o.data());
+                    for (size_t i = 0; i < ud.size(); i++) lg1[ud[i]] = o[i] + q * s.lbeta;
+                    done = true;
+                }
+            }
+            if (q > 0 && !done) {
                 std::vector<double> u(q); for (int i = 0; i < q; i++) u[i] = -beta * E[i + 1];
                 D1->Build(&u[0], q); int nn = q - 1; lgF1 = D1->divdiffs[nn].logabs() - std::lgamma(nn + 1.0) + nn * s.lbeta;
                 for (int k = 1; k <= q; k++) { double uk = -beta * E[k]; if (lg1.count(uk)) continue;
@@ -269,7 +297,7 @@ struct Measure {
         if (!fid.empty()) {
             double h = beta / 2, lh = std::log(h);
             std::vector<double> Er(E.rbegin(), E.rend()), Rx, R(q + 1);
-            prefix(D2, Er, h, Rx); for (int j = 0; j <= q; j++) R[j] = Rx[q - j];   // log|f_h[nodes j..q]|, q-j+1 nodes
+            pre(D2, Er, h, Rx); for (int j = 0; j <= q; j++) R[j] = Rx[q - j];   // log|f_h[nodes j..q]|, q-j+1 nodes
             for (size_t fi = 0; fi < fid.size(); fi++) {
                 auto& aa = get(fid[fi]); cplx b0, b1; bcoef(fid[fi], b0, b1); cplx c = 0;
                 std::vector<cplx> z0; auto& a0 = aa[0]; auto& a1 = aa.size() > 1 ? aa[1] : z0; struct { std::vector<cplx>& first; std::vector<cplx>& second; } a{a0, a1};
@@ -277,43 +305,79 @@ struct Measure {
                 for (int lB = 0; lB <= 1; lB++) {
                     cplx b = lB ? b1 : b0; if (b == 0.0 || (lB && q == 0)) continue;
                     std::vector<cplx> J0(q + 1, 0.0), J1(q + 1, 0.0);
-                    D1->CurrentLength = 0;
-                    std::vector<double> dv;                    // distinct node energies in nodes lB..p
+                    // T_p = nodes lB..p is kept as a node state (one addition per p); every f_h[T_p + v] is a trial
+                    // addition and f_h[T_p + v + v] its derivative (add_logs2), so a step costs O(nd M) instead of
+                    // O(nd q) extended-range additions/removals. Close distinct pairs use one extra state copy.
+                    bool dd = s.use_dds;
+                    if (dd) {
+                        double lo = 0, hi = 0;
+                        for (int p = lB; p <= q; p++) { double x = -h * E[p]; if (p == lB || x < lo) lo = x; if (p == lB || x > hi) hi = x; }
+                        if (hi - lo > DDState::SMAX) dd = false; else DF.reset(lo, hi, 0.0);
+                    }
+                    if (!dd) D1->CurrentLength = 0;
+                    std::vector<double> dv, xv;                // distinct node energies in nodes lB..p (and -h E)
+                    std::vector<int> id(q + 1, -1);            // node k -> index in dv
+                    std::vector<double> lg1, lg2, g1, g2, yv, xs, os; std::vector<int> js;
                     for (int p = lB; p <= q; p++) {
-                        D1->AddElement(-h * E[p]);
-                        if (std::find(dv.begin(), dv.end(), E[p]) == dv.end()) dv.push_back(E[p]);
-                        int len = D1->CurrentLength;             // nodes in T_p
-                        int nd = dv.size(); std::vector<double> lg1(nd);
-                        for (int i = 0; i < nd; i++) {
-                            D1->AddElement(-h * dv[i]); lg1[i] = D1->divdiffs[len].logabs() - std::lgamma(len + 1.0) + len * lh; D1->RemoveElement();
-                        }
+                        if (dd) DF.add_fast(-h * E[p]); else D1->AddElement(-h * E[p]);
+                        { int i = (int)(std::find(dv.begin(), dv.end(), E[p]) - dv.begin());
+                          if (i == (int)dv.size()) { dv.push_back(E[p]); xv.push_back(-h * E[p]); } id[p] = i; }
+                        const int len = p - lB + 1;              // nodes in T_p
+                        const int nd = dv.size(); lg1.resize(nd); lg2.resize(nd);
+                        if (dd) {
+                            if (any0) DF.add_logs2(xv.data(), nd, lg1.data(), lg2.data()); else DF.add_logs(xv.data(), nd, lg1.data());
+                            for (int i = 0; i < nd; i++) { lg1[i] += len * lh; lg2[i] += (len + 1) * lh; }
+                        } else
+                            for (int i = 0; i < nd; i++) {
+                                D1->AddElement(-h * dv[i]); lg1[i] = D1->divdiffs[len].logabs() - std::lgamma(len + 1.0) + len * lh; D1->RemoveElement();
+                            }
                         double sc = -INFINITY; for (double x : lg1) sc = std::max(sc, x);
-                        std::vector<double> g1(nd); for (int i = 0; i < nd; i++) g1[i] = sgn(len + 1) * std::exp(lg1[i] - sc);
-                        auto idx = [&](double e) { return (int)(std::find(dv.begin(), dv.end(), e) - dv.begin()); };
+                        g1.resize(nd); for (int i = 0; i < nd; i++) g1[i] = sgn(len + 1) * std::exp(lg1[i] - sc);
                         double wR = std::exp(R[p] + sc - logF) * sgn(q - p + 1) * sgn(q + 1);   // R_p * exp(sc) / F[X]
                         if (any1 && p > lB) {
                             double cum = 0;
-                            for (int k = lB; k < p && k < q; k++) { cum += g1[idx(E[k])]; J1[k] += wR * cum; }
+                            for (int k = lB; k < p && k < q; k++) { cum += g1[id[k]]; J1[k] += wR * cum; }
                         }
                         if (any0) {
-                            std::vector<double> g2(nd * nd);
-                            for (int i = 0; i < nd; i++) for (int j = i; j < nd; j++) {
-                                double val;
-                                if (i != j && h * std::fabs(dv[i] - dv[j]) >= 0.1) val = (g1[i] - g1[j]) / (dv[i] - dv[j]);
-                                else {
-                                    D1->AddElement(-h * dv[i]); D1->AddElement(-h * dv[j]);
-                                    double lg = D1->divdiffs[len + 1].logabs() - std::lgamma(len + 2.0) + (len + 1) * lh;
-                                    D1->RemoveElement(); D1->RemoveElement();
-                                    val = sgn(len + 2) * std::exp(lg - sc);
+                            g2.resize((size_t)nd * nd);
+                            for (int i = 0; i < nd; i++) {
+                                js.clear();
+                                for (int j = i; j < nd; j++) {
+                                    double val;
+                                    if (i != j && h * std::fabs(dv[i] - dv[j]) >= 0.1) val = (g1[i] - g1[j]) / (dv[i] - dv[j]);
+                                    else if (dd && i == j) val = sgn(len + 2) * std::exp(lg2[i] - sc);
+                                    else if (dd) { js.push_back(j); continue; }
+                                    else {
+                                        D1->AddElement(-h * dv[i]); D1->AddElement(-h * dv[j]);
+                                        double lg = D1->divdiffs[len + 1].logabs() - std::lgamma(len + 2.0) + (len + 1) * lh;
+                                        D1->RemoveElement(); D1->RemoveElement();
+                                        val = sgn(len + 2) * std::exp(lg - sc);
+                                    }
+                                    g2[(size_t)i * nd + j] = g2[(size_t)j * nd + i] = val;
                                 }
-                                g2[i * nd + j] = g2[j * nd + i] = val;
+                                if (!js.empty()) {                // close distinct pairs (h |dE| < 0.1): T_p + v_i, then trial additions
+                                    DT.copy_core(DF); DT.add_fast(xv[i]);
+                                    xs.resize(js.size()); os.resize(js.size()); for (size_t t = 0; t < js.size(); t++) xs[t] = xv[js[t]];
+                                    DT.add_logs(xs.data(), xs.size(), os.data());
+                                    for (size_t t = 0; t < js.size(); t++)
+                                        g2[(size_t)i * nd + js[t]] = g2[(size_t)js[t] * nd + i] = sgn(len + 2) * std::exp(os[t] + (len + 1) * lh - sc);
+                                }
                             }
-                            for (int k = lB; k <= p; k++) {
-                                if (a.first[k] == 0.0) continue;
-                                int ik = idx(E[k]); double Q = 0;
-                                for (int i = lB; i <= k; i++) Q += g2[ik * nd + idx(E[i])];
-                                J0[k] += wR * Q;
-                            }
+                            // J0[k] += wR sum_{i=lB..k} g2[k, i]: directly, or by a running column sum when nd is small
+                            long direct = 0; for (int k = lB; k <= p; k++) if (a.first[k] != 0.0) direct += k - lB + 1;
+                            if ((long)nd * len < direct) {
+                                yv.assign(nd, 0.0);
+                                for (int k = lB; k <= p; k++) {
+                                    const double* col = &g2[(size_t)id[k] * nd]; for (int j = 0; j < nd; j++) yv[j] += col[j];
+                                    if (a.first[k] != 0.0) J0[k] += wR * yv[id[k]];
+                                }
+                            } else
+                                for (int k = lB; k <= p; k++) {
+                                    if (a.first[k] == 0.0) continue;
+                                    const double* row = &g2[(size_t)id[k] * nd]; double Q = 0;
+                                    for (int i = lB; i <= k; i++) Q += row[id[i]];
+                                    J0[k] += wR * Q;
+                                }
                         }
                     }
                     for (int k = lB; k <= q; k++) c += b * a.first[k] * J0[k];

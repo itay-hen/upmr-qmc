@@ -114,4 +114,21 @@ struct DDState {
             for (int j = 0; j < nb; j++) out[b + j] = lc + std::log(S[j]);
         }
     }
+    // As add_logs, and also log e[x_0..x_q, x, x] (x added twice) = log d/dx e[x_0..x_q, x]. The derivative of the
+    // trial addition, d pw_m = (pw_{m-1} + y d pw_{m-1}) / (m + q1), has nonnegative terms like the addition itself.
+    void add_logs2(const double* xs, int n, double* out1, double* out2) const {
+        const int q1 = ord + 1; need_inv(M + q1); const double* iv = inv().data(); const double* W = w.data();
+        const double lc = sig - std::lgamma(q1 + 1.0);
+        for (int b = 0; b < n; b += 8) {
+            const int nb = std::min(8, n - b); double pw[8], S[8], dp[8], D[8], y[8];
+            for (int j = 0; j < 8; j++) { y[j] = j < nb ? xs[b + j] - sig : 0.0; pw[j] = 1.0; S[j] = 1.0; dp[j] = 0.0; D[j] = 0.0; }
+            for (int m = 1; m <= M; m++) {
+                const double a = q1 * W[m], t = iv[m + q1];
+                for (int j = 0; j < 8; j++) { dp[j] = (pw[j] + y[j] * dp[j]) * t; pw[j] = (a + y[j] * pw[j]) * t; S[j] += pw[j]; D[j] += dp[j]; }
+            }
+            for (int j = 0; j < nb; j++) { out1[b + j] = lc + std::log(S[j]); out2[b + j] = lc + std::log(D[j]); }
+        }
+    }
+    // Copy only what add_fast / add_logs / log_value use (no error bound, no scratch).
+    void copy_core(const DDState& o) { w.assign(o.w.begin(), o.w.end()); ord = o.ord; M = o.M; sig = o.sig; xmax_ok = o.xmax_ok; valid = o.valid; }
 };

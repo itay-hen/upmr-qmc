@@ -130,10 +130,18 @@ equal-time estimators use two state builds: the prefix and suffix lists come fro
 and every ω_k = F[X + E_k]/(βF[X]) is one trial addition, O(qM) in total instead of one O(q²) divided difference per
 distinct node. Builds add eight nodes at a time along a wavefront so that the sequential recurrences in m run in
 parallel; ω trial additions are interleaved the same way. Spreads with β·spread > 600 fall back to the Opitz kernel.
+Correlators use the same states. The C(τ) prefix and suffix arrays are one build each, with one snapshot per node.
+χ is one build over nodes 1..q plus one trial addition per distinct node. The fidelity susceptibility keeps the
+prefix T_p as a state: it adds one node per p, and every f_h[T_p + v] is a trial addition. The confluent
+f_h[T_p + v + v] is the derivative of that addition in v (`add_logs2`, nonnegative terms), and close distinct pairs
+take one state copy each. This replaces O(nd·q) extended-range additions and removals per step. Together with an
+O(1) node-to-value index, it makes `--fidsus/--chi/--corr` runs on the TFIM chain (N = 12) 6–8× faster per sweep:
+0.72 → 0.10 ms at β = 2, 1.9 → 0.30 at β = 4, 9.4 → 1.2 at β = 8. The estimates are identical, and enumeration
+agrees with the extended-range path to 1e-14.
 
 **`--kernel opitz`:** every proposal is evaluated from scratch with a double-precision balanced Opitz kernel
 (`opitz.hpp`), which is cheap and fully vectorizable. **`--kernel gbh`:** the Gupta–Barash–Hen extended-range engine
-(`divdiff.hpp`), updated incrementally; it is also used for correlator prefix arrays. The kernels agree to ~1e-13
+(`divdiff.hpp`), updated incrementally; with it (and with `opitz`) correlators use extended-range prefix arrays. The kernels agree to ~1e-13
 for q ≤ 500 and β·spread ≤ 8000 (`tests/kernel_opitz.cpp`, `tests/kernel_dds.cpp`); the Opitz kernel keeps its running
 sum on a separate logarithmic scale, which fixes the overflow of `../edd.h` at β·spread of several hundred.
 
