@@ -9,6 +9,18 @@ D_t evaluated on the departure state), and the partition function is sampled as 
 walks whose weights are products of amplitudes times exponential divided differences of the
 visited energies. No time discretization is involved.
 
+## Versions
+
+The code accompanying each manuscript version is tagged in this repository:
+
+| tag | manuscript | what it contains |
+|---|---|---|
+| [`v30-code`](https://github.com/itay-hen/upmr-qmc/tree/v30-code) | **v30 (current)** | `general/` with the worm open-sector weight μ·κ^\|δ\| and automatic μ tuning (Secs. "Worm algorithm" and "Large systems") |
+| [`v27-code`](https://github.com/itay-hen/upmr-qmc/tree/v27-code) | v27–v29 | `general/` before the worm change (open-sector weight μ) |
+| [`paper-v19`](https://github.com/itay-hen/upmr-qmc/tree/paper-v19) | v19 | revision snapshot, see `README_REVISION.md` |
+
+To get the code for v30: `git clone https://github.com/itay-hen/upmr-qmc && cd upmr-qmc && git checkout v30-code`.
+
 ## Contents
 
 | file | what it is |

@@ -1,16 +1,16 @@
 # upmr — general UPMR quantum Monte Carlo
 
 `upmr` is a generalization of the spin-1/2 PMR-QMC code (`fidsus_pmrqmc`: Barash, Babakhani, Hen 2023, with the
-fidelity-susceptibility extensions) to the general closed-walk framework of *QMC of everything* (v25).
+fidelity-susceptibility extensions) to the general closed-walk framework of *QMC of everything* (manuscript v30; code tag `v30-code`).
 It works for any Hamiltonian built from fermion modes, spins/qudits of any dimension and bosons, with complex
-coefficients, and implements every update of v25.
+coefficients, and implements every update of v30.
 
 | | spin-1/2 code | `upmr` |
 |---|---|---|
 | degrees of freedom | qubits | fermions (Jordan–Wigner), spin-S / d-level qudits, bosons, mixed |
 | off-diagonal structure | Pauli X-strings, GF(2) | displacement labels with mixed moduli (Z_2, Z_d, Z) |
 | cycles | GF(2) null space | relation templates of 3–4 labels + worm |
-| divided differences | Gupta–Barash–Hen incremental algorithm (`divdiff.hpp`) | the same algorithm, used incrementally across moves |
+| divided differences | Gupta–Barash–Hen incremental algorithm (`divdiff.hpp`) | node-addition Taylor state updated per move (`ddstate.hpp`, default); Opitz and Gupta–Barash–Hen kernels as options |
 | compile step | `prepare.cpp` writes `hamiltonian.hpp`, recompile per model | no recompilation: the model is read at run time |
 | input | `H.txt` Pauli strings | `H.txt` Pauli strings (same format) **or** a general spec file |
 
@@ -50,7 +50,7 @@ The observables `Hdiag` and `Hoff` (diagonal and off-diagonal parts of H) are al
 
 `--moves` takes a comma list (default `basis,basislab,swap,pair,sep,reroot,sub,worm`; `all` = everything):
 
-| name | v25 update | spin-1/2 code |
+| name | v30 update | spin-1/2 code |
 |---|---|---|
 | `basis` | basis-state modification (one component ±1) | spin flip |
 | `basislab` | root shifted by a label displacement | — |
@@ -64,7 +64,7 @@ The observables `Hdiag` and `Hoff` (diagonal and off-diagonal parts of H) are al
 | `exchange` | segment exchange, equal- and opposite-oriented | — |
 | `worm` | worm append/retract, open weight mu·κ^\|D\| (`--mu`: tuned during thermalization; `--worm-kappa`, default 1/nc) | — |
 | `rotate` | open-word rotation | — |
-| `refresh` | relation-group refresh (proposed addition to v25, see below) | — |
+| `refresh` | relation-group refresh (see below) | — |
 
 The worm (with basis moves) guarantees irreducibility; relation templates speed up mixing along short relations.
 
