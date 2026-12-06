@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
     if (!Mz.corr.empty() && Mz.taus.empty()) die("--corr needs --tau");
     for (auto& c : args_all("--chi")) { auto ab = split(c, ':'); if (ab.size() != 2) die("--chi A:B"); Mz.sus.push_back({Mz.find_obs(ab[0]), Mz.find_obs(ab[1])}); }
     for (auto& a : args_all("--fidsus")) Mz.fid.push_back(Mz.find_obs(a));
-    Mz.setup();
+    Mz.setup(); Mz.allow_reuse = !has("--no-state-reuse");   // (debug) measurements rebuild their own kernel states
     int NV = Mz.size();
 
     // ---------------------------------------------------------------- exact enumeration (tests)
@@ -233,6 +233,8 @@ int main(int argc, char** argv) {
     if (S.use_dds) { long t = S.dds_upd + S.dds_rebuild;
         printf("# dds kernel: %ld proposals, incremental %.4f, Opitz (many nodes changed or inaccurate) %.4f, state builds beyond range %ld, M %d; root moves: energies unchanged %ld, pure shifts %ld\n", t,
                t ? S.dds_upd / (double)t : 0.0, t ? S.dds_rebuild / (double)t : 0.0, S.dds_fallback, S.DS.M, S.root_same, S.dds_shift); }
+    if (S.use_dds) printf("# measurement: sampler state reused %ld of %ld closed measurements (removals accurate in %ld of %ld tries)\n",
+                          Mz.ds_reused, nclosed_tot, Mz.ds_reused, Mz.ds_tried);
     printf("# steps_per_sweep %ld sweeps %ld closed_frac %.4f ms_per_sweep %.4f cpu_ms_per_sweep %.4f tau_int_E %.2f q_max %ld\n",
            nsteps, nsweep, (double)nclosed_tot / nsweep, 1e3 * secs / nsweep, 1e3 * cpus / nsweep, tau, S.qmax);
     if (check_every) printf("# check: %ld comparisons, max deviation %.3g\n", nchecks, check_max);

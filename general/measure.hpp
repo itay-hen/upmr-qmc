@@ -35,17 +35,93 @@ struct Measure {
     std::vector<double> lgP, lgS;                   // log|F[0..j]|, log|F[j..q]|
     double logF = 0;
     DDState DM; std::vector<double> mx, mlog, mu_, mout; // node-state scratch for the measurement
+    std::vector<double> om;                              // omega of node k (filled once per measurement)
+    // Diagonal observables along the walk: z_{k+1} differs from z_k only on the components that hop k displaces, so
+    // A(z_{k+1}) = A(z_k) + sum over the terms touching those components of [term(z_{k+1}) - term(z_k)].
+    // dtouch[o][t] lists those terms of observable o for label t (flagged -1 when it is most of them: full evaluation).
+    std::vector<std::vector<std::vector<int>>> dtouch; std::map<int, std::vector<cplx>> dcache;
+    cplx term(int i, const int* z) const {
+        const CStr& c = m.os[i];
+        if (!c.local_diag) return m.act(c, z);
+        double a = 1.0; for (const LOp& o : c.ops) { int v = z[o.c]; if (o.nv[v] < 0) return 0.0; a *= o.fac[v].real(); }
+        return c.coef * a;
+    }
+    cplx diag_full(const Obs& O, const int* z) const { cplx a = 0; for (int i : O.diag) a += term(i, z); return a; }
+    const std::vector<cplx>& diag_vals(int o) {
+        auto it = dcache.find(o); if (it != dcache.end()) return it->second;
+        const Obs& O = m.obs[o]; const int q = s.q(); std::vector<cplx>& v = dcache[o]; v.resize(q + 1);
+        v[0] = diag_full(O, s.st(0));
+        for (int k = 1; k <= q; k++) {
+            const std::vector<int>& L = dtouch[o][s.word[k - 1]];
+            if (!L.empty() && L[0] < 0) { v[k] = diag_full(O, s.st(k)); continue; }
+            cplx a = v[k - 1]; const int *z1 = s.st(k), *z0 = s.st(k - 1);
+            for (int i : L) a += term(i, z1) - term(i, z0);
+            v[k] = a;
+        }
+        return v;
+    }
+    void make_dtouch() {
+        dtouch.assign(m.obs.size(), {});
+        for (size_t o = 0; o < m.obs.size(); o++) {
+            const Obs& O = m.obs[o]; dtouch[o].assign(m.labels.size(), {});
+            for (size_t t = 0; t < m.labels.size(); t++) {
+                std::vector<int>& L = dtouch[o][t];
+                for (int i : O.diag) {
+                    bool hit = false;
+                    for (auto& d : m.labels[t].disp) { for (auto& op : m.os[i].ops) if (op.c == d.first) hit = true; for (int j : m.os[i].jw) if (j == d.first) hit = true; }
+                    if (hit) L.push_back(i);
+                }
+                if (2 * L.size() > O.diag.size()) L.assign(1, -1);
+            }
+        }
+    }
+    void fill_om() { const int q = s.q(); om.resize(q + 1); for (int k = 0; k <= q; k++) om[k] = omega[-beta * s.En[k]]; }
 
     // Equal-time quantities from two node-state builds (Sec. 9.4 of the divided-differences book): adding nodes is
     // stable, so the prefix lists E_0..E_n are read off during one forward build, the suffix lists E_L..E_q during
     // one backward build, and every omega_k = F[X+E_k]/(beta F[X]) is one trial addition to the full state:
     // O(q M) in all, instead of one O(q^2) divided difference per distinct node. Returns false (caller uses the
     // Opitz kernel) when beta times the energy spread exceeds DDState::SMAX.
+    // The sampler's Taylor state holds the current node multiset; refresh_kernel() rebuilds it just before every
+    // measurement, so it is as accurate as a fresh build. Then logF is free, the prefix lists E_0..E_n (n >= q+1-need)
+    // and the suffix lists E_L..E_q (L <= maxl) are a few node removals from copies, and the omega_k are trial
+    // additions to it. Removals are checked against the carried error bound; any failure falls back to the builds.
+    long ds_reused = 0, ds_tried = 0; bool allow_reuse = true;
+    bool state_usable(int q) const { return allow_reuse && s.use_dds && !s.dstale && s.DS.valid && s.DS.ord == q && s.DS.accurate(1e-12); }
+    bool from_sampler_state(int q, int need, double& H, double& H2) {
+        if (!state_usable(q)) return false;
+        ds_tried++;
+        const DDState& F = s.DS; const std::vector<double>& E = s.En; const double lb = s.lbeta, tol = 1e-12;
+        mlog.assign(q + 2, -INFINITY); logF = mlog[q + 1] = F.log_value() + q * lb;
+        DM.copy_core(F); DM.e = F.e;
+        for (int i = q; i >= std::max(1, q + 1 - need); i--) {          // remove E_q, E_{q-1}, ...: nodes 0..i-1 remain
+            DM.remove(mx[i]); if (!DM.accurate(tol)) return false; mlog[i] = DM.log_value() + (i - 1) * lb;
+        }
+        if (need_P) {
+            lgP.assign(q + 1, -INFINITY); lgS.assign(q + 1, -INFINITY); lgP[q] = lgS[0] = logF;
+            for (int L = 1; L <= maxl_all && L <= q; L++) lgP[q - L] = mlog[q - L + 1];
+            DM.copy_core(F); DM.e = F.e;
+            for (int L = 1; L <= maxl_all && L <= q; L++) {             // remove E_0..E_{L-1}: nodes L..q remain
+                DM.remove(mx[L - 1]); if (!DM.accurate(tol)) return false; lgS[L] = DM.log_value() + (q - L) * lb;
+            }
+        }
+        H = E[q]; H2 = E[q] * E[q];
+        if (q >= 1) {
+            double r1 = -std::exp(mlog[q] - logF); H += r1; H2 += (E[q] + E[q - 1]) * r1;
+            if (q >= 2) H2 += std::exp(mlog[q - 1] - logF);
+        }
+        mu_.assign(mx.begin(), mx.end()); std::sort(mu_.begin(), mu_.end()); mu_.erase(std::unique(mu_.begin(), mu_.end()), mu_.end());
+        mout.resize(mu_.size()); F.add_logs(mu_.data(), mu_.size(), mout.data());
+        omega.clear();
+        for (size_t i = 0; i < mu_.size(); i++) omega[mu_[i]] = std::exp(mout[i] + (q + 1) * lb - logF) / beta;
+        return true;
+    }
     bool dds_scalars(int q, double& H, double& H2) {
         const std::vector<double>& E = s.En; mx.resize(q + 1); double lo = 0, hi = 0;
         for (int i = 0; i <= q; i++) { mx[i] = -beta * E[i]; if (!i || mx[i] < lo) lo = mx[i]; if (!i || mx[i] > hi) hi = mx[i]; }
         if (hi - lo > DDState::SMAX) return false;
         const double lb = s.lbeta; const int need = std::max(2, need_P ? maxl_all : 0);
+        if (from_sampler_state(q, need, H, H2)) { ds_reused++; return true; }
         // forward: mlog[n] = log|F[E_0..E_{n-1}]| for n >= q+1-need
         mlog.assign(q + 2, -INFINITY); DM.reset(lo, hi, 0.0);
         { int n0 = std::max(0, q + 1 - need - 1); DM.add_many(mx.data(), n0);
@@ -94,6 +170,7 @@ struct Measure {
         for (auto& c : sus) { chk(c.first); chk(c.second); }
         for (int a : fid) chk(a);
         for (double t : taus) if (t < 0 || t > beta) die("tau must lie in [0, beta]");
+        make_dtouch();
     }
     int size() const { return names.size(); }
 
@@ -157,7 +234,7 @@ struct Measure {
     void coefs(const Obs& O, std::vector<std::vector<cplx>>& a) {
         int q = s.q(); a.assign(O.maxl + 1, std::vector<cplx>());
         a[0].assign(q + 1, 0.0); for (int l = 1; l <= O.maxl; l++) a[l].assign(std::max(0, q - l + 1), 0.0);
-        if (!O.diag.empty()) for (int k = 0; k <= q; k++) a[0][k] = m.obs_diag(O, s.st(k));
+        if (!O.diag.empty()) { const std::vector<cplx>& dv = diag_vals(&O - &m.obs[0]); for (int k = 0; k <= q; k++) a[0][k] = dv[k]; }
         if (O.groups.empty()) return;
         if (O.single) { for (int k = 0; k < q; k++) { int g = O.g1[s.word[k]]; if (g >= 0) a[1][k] = m.obs_group(O.groups[g], s.st(k)) / s.A[k]; } return; }
         for (auto& G : O.groups) for (auto& T : G.tails) {
@@ -169,7 +246,7 @@ struct Measure {
         }
     }
     void measure(std::vector<double>& v) {
-        v.assign(size(), 0.0);
+        v.assign(size(), 0.0); dcache.clear();
         int q = s.q(); cplx ph = s.phase(); double p = ph.real();
         v[i_sign] = p; v[i_sign_im] = ph.imag(); v[i_q] = p * q;
         for (int t : s.word) v[i_tag0 + m.labels[t].tag] += -p / beta;
@@ -209,12 +286,13 @@ struct Measure {
                 else { lgS.assign(q + 1, -INFINITY); lgS[0] = lgP[q]; if (q >= 1) lgS[1] = lgP[q - 1]; } }
         }
         v[i_E] = p * H; v[i_E2] = p * H2;
-        double ed = 0; for (int k = 0; k <= q; k++) ed += omega[-beta * s.En[k]] * s.En[k];
+        fill_om();
+        double ed = 0; for (int k = 0; k <= q; k++) ed += om[k] * s.En[k];
         v[i_Ediag] = p * ed;
         for (size_t oi = 0; oi < obs_ids.size(); oi++) {
             const Obs& O = m.obs[obs_ids[oi]];
             cplx dw = 0, dr = 0;
-            if (!O.diag.empty()) { for (int k = 0; k <= q; k++) dw += omega[-beta * s.En[k]] * m.obs_diag(O, s.st(k)); dr = m.obs_diag(O, s.st(0)); }
+            if (!O.diag.empty()) { const std::vector<cplx>& dv = diag_vals(obs_ids[oi]); for (int k = 0; k <= q; k++) dw += om[k] * dv[k]; dr = dv[0]; }
             cplx off = O.groups.empty() ? cplx(0) : offdiag_equal_time(O, true), offr = O.groups.empty() ? cplx(0) : offdiag_equal_time(O, false);
             v[i_obs0 + 2 * oi] = (ph * (dw + off)).real(); v[i_obs0 + 2 * oi + 1] = (ph * (dr + offr)).real();
         }
@@ -266,7 +344,10 @@ struct Measure {
                 std::vector<double> u(q); double lo = 0, hi = 0;
                 for (int i = 0; i < q; i++) { u[i] = -beta * E[i + 1]; if (!i || u[i] < lo) lo = u[i]; if (!i || u[i] > hi) hi = u[i]; }
                 if (hi - lo <= DDState::SMAX) {
-                    DC.reset(lo, hi, 0.0); DC.add_many(u.data(), q); lgF1 = DC.log_value() + (q - 1) * s.lbeta;
+                    bool reuse = false;                     // nodes 1..q = the sampler's state minus node 0
+                    if (state_usable(q)) { DC.copy_core(s.DS); DC.e = s.DS.e; DC.remove(-beta * E[0]); reuse = DC.accurate(1e-12); }
+                    if (!reuse) { DC.reset(lo, hi, 0.0); DC.add_many(u.data(), q); }
+                    lgF1 = DC.log_value() + (q - 1) * s.lbeta;
                     std::vector<double> ud(u); std::sort(ud.begin(), ud.end()); ud.erase(std::unique(ud.begin(), ud.end()), ud.end());
                     std::vector<double> o(ud.size()); DC.add_logs(ud.data(), ud.size(), o.data());
                     for (size_t i = 0; i < ud.size(); i++) lg1[ud[i]] = o[i] + q * s.lbeta;
@@ -283,7 +364,7 @@ struct Measure {
                 auto& aa = get(sus[ci].first); cplx b0, b1; bcoef(sus[ci].second, b0, b1); cplx c = 0;
                 std::vector<cplx> z0; auto& a0 = aa[0]; auto& a1 = aa.size() > 1 ? aa[1] : z0; struct { std::vector<cplx>& first; std::vector<cplx>& second; } a{a0, a1};
                 if (b0 != 0.0) {
-                    for (int k = 0; k <= q; k++) if (a.first[k] != 0.0) c += b0 * a.first[k] * beta * omega[-beta * E[k]];
+                    for (int k = 0; k <= q; k++) if (a.first[k] != 0.0) c += b0 * a.first[k] * beta * om[k];
                     for (int k = 0; k < (int)a.second.size(); k++) if (a.second[k] != 0.0) c += -b0 * a.second[k];
                 }
                 if (b1 != 0.0 && q > 0) {
