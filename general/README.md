@@ -62,11 +62,22 @@ The observables `Hdiag` and `Hoff` (diagonal and off-diagonal parts of H) are al
 | `reroot_hb` | cycle re-rooting, exact heat bath | — |
 | `reversal` | inner-loop reversal (targeted) | — |
 | `exchange` | segment exchange, equal- and opposite-oriented | — |
-| `worm` | worm append/retract, multiplier `--mu` (default: tuned during thermalization) | — |
+| `worm` | worm append/retract, open weight mu·κ^\|D\| (`--mu`: tuned during thermalization; `--worm-kappa`, default 1/nc) | — |
 | `rotate` | open-word rotation | — |
 | `refresh` | relation-group refresh (proposed addition to v25, see below) | — |
 
 The worm (with basis moves) guarantees irreducibility; relation templates speed up mixing along short relations.
+
+**Worm weights and tuning.** In the open sector only the worm acts, so the defect D = z_q − z_0 performs a random walk.
+With uniform open weights that walk spreads over the 2^N defects of N spins, the return time to D = 0 grows like 2^N,
+and closed/open sojourns last thousands of sweeps. On the TFIM ring this left N = 16 at β ≥ 3 and N = 24 stuck open.
+Open words therefore weigh mu·κ^|D| (`--worm-kappa`, default 1/nc; 1 restores uniform weights), where |D| counts
+the unit displacements between head and root. The number of defects of size d grows like (2nc)^d/d!, so κ ≈ 1/nc
+bounds the open-sector entropy. Closed weights, and therefore every estimator, are unchanged. The tuner of mu now
+evaluates a window only after it holds at least 4 sector changes. Its update ln mu += ln(f/(1−f)) is exact if the
+closed fraction is f = 1/(1+mu·R), and a long open sojourn never lowers mu, since mu cannot shorten it. The old
+tuner swung between mu ≈ 1e-2 and the 1e-15 floor. Now tuned mu is O(1) on the TFIM rings (N = 12–24, β ≤ 8, closed
+fraction 0.35–0.53). Energy efficiency is unchanged on TFIM N = 12 and 1.2× higher on the U(1) QLM at L = 16.
 
 ### Relation-group refresh
 

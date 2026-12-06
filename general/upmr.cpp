@@ -26,6 +26,7 @@ static void usage() {
 "                        (default basis,basislab,swap,pair,sep,reroot,sub,worm); 'all' enables every move\n"
 "  --groups labels|templates|all --interleave uniform|confluent   relation-group refresh options\n"
 "  --tmax 3|4            relation templates for subcycle replacement; --mu X worm multiplier (default: tuned)\n"
+"  --worm-kappa K        open words weigh mu * K^|D|, |D| = size of the defect z_q - z_0 (default 1/nc; 1 = no damping)\n"
 "  --corr A:B --tau t1,t2,...   imaginary-time correlator C_AB(tau) = <A(tau) B>\n"
 "  --chi A:B             int_0^beta C_AB(tau) dtau;    --fidsus A   fidelity susceptibility for H = H0 + lambda A\n"
 "  --kernel dds|opitz|gbh weight evaluation: node-addition Taylor state updated per move (default), full\n"
@@ -64,6 +65,8 @@ int main(int argc, char** argv) {
     }
     bool auto_mu = arg("--mu", "auto") == "auto";
     S.mu = auto_mu ? 1.0 : argd("--mu", 1.0); S.lmu = std::log(S.mu);
+    { double kap = arg("--worm-kappa", "auto") == "auto" ? 1.0 / std::max(1, m.nc) : argd("--worm-kappa", 1.0);
+      if (!(kap > 0 && kap <= 1)) die("--worm-kappa must lie in (0, 1]"); S.lkap = std::log(kap); S.refresh_kernel(); }
     if (mv.sub) m.make_templates((int)argd("--tmax", 4), S.templ, S.tinv);
     if (mv.refresh) {
         S.make_groups(arg("--groups", "templates"), (int)argd("--tmax", 4));
@@ -77,7 +80,7 @@ int main(int argc, char** argv) {
            m.nc, m.labels.size(), m.diag.size(), S.templ.size(), m.obs.size(), bad, obs_bad);
     if (bad) die("Hermitian pairing check failed");
     if (obs_bad) fprintf(stderr, "warning: some off-diagonal observable terms are nonzero where their Hamiltonian tail is not supported; their estimators are biased\n");
-    printf("# beta=%g seed=%lu moves=%s mu=%g\n", beta, seed, ml.c_str(), S.mu);
+    printf("# beta=%g seed=%lu moves=%s mu=%g worm_kappa=%.4g\n", beta, seed, ml.c_str(), S.mu, std::exp(S.lkap));
     // measurements
     Measure Mz(m, S);
     for (auto& c : args_all("--corr")) { auto ab = split(c, ':'); if (ab.size() != 2) die("--corr A:B"); Mz.corr.push_back({Mz.find_obs(ab[0]), Mz.find_obs(ab[1])}); }
@@ -138,17 +141,25 @@ int main(int argc, char** argv) {
         if (check_every && nsteps_tot % check_every == 0) { check_max = std::max(check_max, S.check()); nchecks++; }
     };
     double qsum = 0; long qn = 0;
-    // with the worm, log(mu) is tuned during the first 80% of thermalization by stochastic approximation so that
-    // about half of the steps are spent in the closed sector (the closed fraction changes sharply with mu)
-    long win = std::max(20L, therm / 400), nclosed_w = 0, nst_w = 0, nupd = 0;
+    // with the worm, log(mu) is tuned during the first 80% of thermalization so that about half of the steps are spent
+    // in the closed sector. Closed and open sojourns can each last many sweeps, so a window is evaluated only once it
+    // holds at least 4 sector changes (or is mostly closed: then mu is too small). The update
+    // log mu += log(f / (1 - f)) is exact if f = 1 / (1 + mu R). A long open sojourn never lowers mu: the open-sector
+    // dynamics do not depend on mu, so a smaller mu cannot end it and would only suppress later openings.
+    long win = std::max(20L, therm / 400), nclosed_w = 0, nst_w = 0, ntr_w = 0, nupd = 0;
     for (long sw = 0; sw < therm; sw++) {
-        for (long k = (long)S.q() + m.nc + 1; k > 0; k--) { do_step(); if (auto_mu && mv.worm) { nclosed_w += S.closed; nst_w++; } }
+        for (long k = (long)S.q() + m.nc + 1; k > 0; k--) {
+            bool c0 = S.closed; do_step();
+            if (auto_mu && mv.worm) { nclosed_w += S.closed; nst_w++; ntr_w += S.closed != c0; }
+        }
         S.refresh_kernel();
-        if (auto_mu && mv.worm && (sw + 1) % win == 0 && sw < therm * 4 / 5) {
-            double f = (double)nclosed_w / std::max(1L, nst_w); nclosed_w = nst_w = 0; nupd++;
-            double d = 4.0 * (f - 0.5) / std::sqrt(1.0 + 0.05 * nupd);
-            d = std::max(-2.3, std::min(2.3, d));
-            S.lmu = std::max(std::log(1e-15), std::min(std::log(1e6), S.lmu + d)); S.mu = std::exp(S.lmu); S.refresh_kernel();
+        if (auto_mu && mv.worm && (sw + 1) % win == 0 && sw < therm * 4 / 5 && nst_w > 0) {
+            double f = (double)nclosed_w / nst_w;
+            if (ntr_w >= 4 || f > 0.5) {
+                double fc = std::max(0.02, std::min(0.98, f)), d = std::log(fc / (1 - fc)) / std::sqrt(1.0 + 0.02 * nupd);
+                nclosed_w = nst_w = ntr_w = 0; nupd++;
+                S.lmu = std::max(std::log(1e-15), std::min(std::log(1e6), S.lmu + d)); S.mu = std::exp(S.lmu); S.refresh_kernel();
+            }
         }
         if (sw >= therm / 2) { qsum += S.q(); qn++; }
     }

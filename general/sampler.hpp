@@ -25,14 +25,14 @@ struct MoveSet {
 static inline double logG_of(divdiff* D) { int n = D->CurrentLength - 1; return D->divdiffs[n].logabs() - std::lgamma(n + 1.0); }
 
 struct Sampler {
-    const Model& m; double beta, lbeta; std::mt19937_64 rng; int nc; MoveSet mv; double mu = 1.0, lmu = 0.0;
+    const Model& m; double beta, lbeta; std::mt19937_64 rng; int nc; MoveSet mv; double mu = 1.0, lmu = 0.0, lkap = 0.0;   // open weight factor mu * kappa^|D|, lkap = log kappa
     // current configuration
     std::vector<int> root, word, S; std::vector<double> En; std::vector<cplx> A;
-    double logAmp = 0, logG = 0, logW = 0; cplx phAmp = 1; bool closed = true;
+    double logAmp = 0, logG = 0, logW = 0; cplx phAmp = 1; bool closed = true; int dft = 0;   // dft = |D|, defect of an open word (0 when closed)
     divdiff *K, *K2;
     // candidate
     std::vector<int> word2, S2; std::vector<double> En2; std::vector<cplx> A2;
-    double logAmp2 = 0; cplx phAmp2 = 1; bool closed2 = true;
+    double logAmp2 = 0; cplx phAmp2 = 1; bool closed2 = true; int dft2 = 0;
     // kernel proposal state. With use_opitz (default) every proposal is evaluated from scratch with the
     // double-precision balanced Opitz kernel, and the incremental object K is rebuilt only when a measurement
     // needs it; otherwise K is updated incrementally (add / remove / replace one value).
@@ -122,18 +122,29 @@ struct Sampler {
         std::vector<double> u(Ex.size()); for (size_t i = 0; i < Ex.size(); i++) u[i] = -beta * Ex[i];
         D->Build(&u[0], u.size());
     }
-    double logW_of(double la, double lg, int qq, bool cl) const { return la + qq * lbeta + lg + (cl ? 0.0 : lmu); }
+    // Defect of an open word: |D| = sum_c dist(z_q[c], z_0[c]) (|dz| for bosons and fermions, min(|dz|, d - |dz|) for
+    // d-level components). Open words carry mu * kappa^|D|: the number of defects of size |D| grows like
+    // (2 nc)^|D| / |D|!, so without kappa < 1 the worm head performs a random walk over all defects and returns to
+    // D = 0 only after ~2^nc steps (TFIM ring N = 16). kappa ~ 1/nc bounds the open-sector entropy; closed weights,
+    // and hence every estimator, are unchanged.
+    int defect_of(const std::vector<int>& Sx, int qq) const {
+        int t = 0; const int* a = &Sx[0]; const int* b = &Sx[(size_t)qq * nc];
+        for (int c = 0; c < nc; c++) { int d = std::abs(b[c] - a[c]); if (d && m.comps[c].kind == 'S') d = std::min(d, m.comps[c].d - d); t += d; }
+        return t;
+    }
+    void cl2(int qq) { closed2 = closed_of(S2, qq); dft2 = closed2 ? 0 : defect_of(S2, qq); }
+    double logW_of(double la, double lg, int qq, bool cl, int df) const { return la + qq * lbeta + lg + (cl ? 0.0 : lmu + lkap * df); }
     void full_rebuild() {
         if (!trace(root, word, S, En, A)) die("initial configuration has zero weight");
-        amp_sums(A, logAmp, phAmp); closed = closed_of(S, q());
-        kbuild(K, En); kstale = false; dstale = true; logG = use_opitz ? logG_opitz(En) : logG_of(K); logW = logW_of(logAmp, logG, q(), closed);
+        amp_sums(A, logAmp, phAmp); closed = closed_of(S, q()); dft = closed ? 0 : defect_of(S, q());
+        kbuild(K, En); kstale = false; dstale = true; logG = use_opitz ? logG_opitz(En) : logG_of(K); logW = logW_of(logAmp, logG, q(), closed, dft);
     }
     double logG_opitz(const std::vector<double>& Ex) { return log_dd(&Ex[0], Ex.size(), beta, OW) - (Ex.size() - 1) * lbeta; }
     void refresh_kernel() {
         if (use_dds && dds_build(DS, En)) { dstale = false; logG = DS.log_value(); kstale = true; }
         else if (use_opitz) { logG = logG_opitz(En); kstale = true; dstale = true; }
         else { kbuild(K, En); logG = logG_of(K); }
-        logW = logW_of(logAmp, logG, q(), closed);
+        logW = logW_of(logAmp, logG, q(), closed, dft);
     }
     void ensure_K() { if (kstale) { kbuild(K, En); kstale = false; } }
     cplx phase() const { return (q() & 1) ? -phAmp : phAmp; }
@@ -206,14 +217,14 @@ struct Sampler {
     // Metropolis-Hastings step for the candidate (word2, root2, S2, En2, A2 filled); logR = log proposal ratio
     bool finish(const std::vector<int>& root2, double lg2, double logR, int id, bool rootchange) {
         amp_sums(A2, logAmp2, phAmp2);
-        int q2 = word2.size(); double lw2 = logW_of(logAmp2, lg2, q2, closed2);
+        int q2 = word2.size(); double lw2 = logW_of(logAmp2, lg2, q2, closed2, dft2);
         double a = lw2 - logW + logR;
         if (a >= 0 || U() < std::exp(a)) {
             int km = kmode; kcommit();
             word.swap(word2); S.swap(S2); En.swap(En2); A.swap(A2);
             if (rootchange) root = root2;
-            logAmp = logAmp2; phAmp = phAmp2; closed = closed2;
-            logG = (km == 5 || km == 6 || (km == 0 && use_opitz)) ? lg2 : logG_of(K); logW = logW_of(logAmp, logG, q(), closed);
+            logAmp = logAmp2; phAmp = phAmp2; closed = closed2; dft = dft2;
+            logG = (km == 5 || km == 6 || (km == 0 && use_opitz)) ? lg2 : logG_of(K); logW = logW_of(logAmp, logG, q(), closed, dft);
             acc[id]++; if (q() > qmax) qmax = q();
             return true;
         }
@@ -241,7 +252,7 @@ struct Sampler {
             std::copy(En.begin() + bold + 1, En.end(), En2.begin() + bnew + 1);
         }
         if (q1 > bold) std::copy(A.begin() + bold, A.end(), A2.begin() + bnew);
-        closed2 = closed;
+        closed2 = closed; dft2 = dft;
         std::vector<double> rem(En.begin() + a + 1, En.begin() + std::max(a + 1, bold)), add(En2.begin() + a + 1, En2.begin() + std::max(a + 1, bnew));
         if (bold == a && bnew != a) add.push_back(En[a]);
         if (bnew == a && bold != a) rem.push_back(En[a]);
@@ -268,8 +279,8 @@ struct Sampler {
         propose_root(r2, MV_BASISLAB);
     }
     void propose_root(const std::vector<int>& r2, int id) {     // same word, new root: every node changes
-        if (fast_root) { if (!trace_shifted(r2)) return; closed2 = closed; }
-        else { word2 = word; if (!trace(r2, word2, S2, En2, A2)) return; closed2 = closed_of(S2, q()); }
+        if (fast_root) { if (!trace_shifted(r2)) return; closed2 = closed; dft2 = dft; }
+        else { word2 = word; if (!trace(r2, word2, S2, En2, A2)) return; cl2(q()); }
         double lg2;
         if (use_opitz) {
             // A basis move often changes every energy by the same amount (a component that enters the diagonal only
@@ -366,7 +377,7 @@ struct Sampler {
         int qq = q(); word2.resize(qq); S2.resize(S.size()); En2.resize(qq + 1); A2.resize(qq);
         for (int i = 0; i < qq; i++) { word2[i] = word[(i + k) % qq]; A2[i] = A[(i + k) % qq]; }
         for (int i = 0; i <= qq; i++) { int o = (i + k) % qq; std::copy(&S[(size_t)o * nc], &S[(size_t)o * nc] + nc, &S2[(size_t)i * nc]); En2[i] = En[o]; }
-        closed2 = true;
+        closed2 = true; dft2 = 0;
     }
     void reroot_move() {
         int qq = q(); if (qq < 2) return;
@@ -402,7 +413,7 @@ struct Sampler {
         word.swap(word2); S.swap(S2); En.swap(En2); A.swap(A2); root = r2;
         if (use_opitz) { logG = logG_opitz(En); kstale = true; dstale = true; }
         else { if (!K->RemoveValue(u0)) die("reroot_hb: value not found"); K->AddElement(-beta * En[0]); logG = logG_of(K); }
-        logW = logW_of(logAmp, logG, q(), closed);
+        logW = logW_of(logAmp, logG, q(), closed, dft);
         acc[MV_REROOT_HB]++;
     }
     // inner-loop reversal (targeted proposal): exact for |w|, changes the phase
@@ -447,13 +458,13 @@ struct Sampler {
             int t = Ri(M); const int* zq = st(qq); cplx d = m.amp(t, zq); if (std::abs(d) < 1e-14) return;
             word2 = word; word2.push_back(t);
             S2 = S; S2.resize((size_t)(qq + 2) * nc); int* nx = &S2[(size_t)(qq + 1) * nc]; std::copy(zq, zq + nc, nx); m.apply(t, nx);
-            En2 = En; En2.push_back(m.E(nx)); A2 = A; A2.push_back(d); closed2 = closed_of(S2, qq + 1);
+            En2 = En; En2.push_back(m.E(nx)); A2 = A; A2.push_back(d); cl2(qq + 1);
             double lg2 = kprop({}, {En2.back()}, En2);
             finish(root, lg2, std::log((double)M), MV_WORM_APP, false);
         } else {
             att[MV_WORM_RET]++; if (qq == 0) return;
             word2 = word; word2.pop_back(); S2.assign(S.begin(), S.end() - nc); En2.assign(En.begin(), En.end() - 1);
-            A2.assign(A.begin(), A.end() - 1); closed2 = closed_of(S2, qq - 1);
+            A2.assign(A.begin(), A.end() - 1); cl2(qq - 1);
             double lg2 = kprop({En.back()}, {}, En2);
             finish(root, lg2, -std::log((double)M), MV_WORM_RET, false);
         }
@@ -468,7 +479,7 @@ struct Sampler {
             S2.assign(S.begin() + nc, S.end()); S2.resize((size_t)(qq + 1) * nc); int* nx = &S2[(size_t)qq * nc];
             std::copy(zq, zq + nc, nx); m.apply(t, nx);
             En2.assign(En.begin() + 1, En.end()); En2.push_back(m.E(nx));
-            A2.assign(A.begin() + 1, A.end()); A2.push_back(d); closed2 = closed_of(S2, qq);
+            A2.assign(A.begin() + 1, A.end()); A2.push_back(d); cl2(qq);
             std::vector<int> r2(st(1), st(1) + nc);
             double lg2 = kprop({En[0]}, {En2.back()}, En2);
             finish(r2, lg2, 0.0, MV_ROT_ADV, true);
@@ -480,7 +491,7 @@ struct Sampler {
             word2.clear(); word2.push_back(t); word2.insert(word2.end(), word.begin(), word.end() - 1);
             S2.resize((size_t)(qq + 1) * nc); std::copy(r2.begin(), r2.end(), S2.begin()); std::copy(S.begin(), S.end() - nc, S2.begin() + nc);
             En2.resize(qq + 1); En2[0] = m.E(&r2[0]); std::copy(En.begin(), En.end() - 1, En2.begin() + 1);
-            A2.resize(qq); A2[0] = d; std::copy(A.begin(), A.end() - 1, A2.begin() + 1); closed2 = closed_of(S2, qq);
+            A2.resize(qq); A2[0] = d; std::copy(A.begin(), A.end() - 1, A2.begin() + 1); cl2(qq);
             double lg2 = kprop({En[qq]}, {En2[0]}, En2);
             finish(r2, lg2, 0.0, MV_ROT_RET, true);
         }
@@ -577,7 +588,7 @@ struct Sampler {
         word2.clear(); word2.reserve(q2); int e = 0;
         for (int j = 0; j <= qr; j++) { for (int r = 0; r < knew[j]; r++) word2.push_back(ev[e++]); if (j < qr) word2.push_back(s[j]); }
         if (!trace(root, word2, S2, En2, A2)) return;
-        closed2 = closed_of(S2, q2); if (!closed2) die("refresh broke closure");
+        cl2(q2); if (!closed2) die("refresh broke closure");
         double lg2 = kprop(En, En2, En2);
         finish(root, lg2, logq_r - logq_f, MV_REFRESH, false);
     }
@@ -618,7 +629,7 @@ struct Sampler {
         double dev = std::fabs(la + lg - logAmp - logG) / std::max(1.0, std::fabs(la + lg));
         if (Sx != S || Ex != En) dev = std::max(dev, 1.0);
         dev = std::max(dev, std::abs(ph - phAmp));
-        if (closed != closed_of(Sx, q())) dev = std::max(dev, 1.0);
+        if (closed != closed_of(Sx, q()) || dft != (closed ? 0 : defect_of(Sx, q()))) dev = std::max(dev, 1.0);
         return dev;
     }
 };
