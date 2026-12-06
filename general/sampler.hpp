@@ -41,8 +41,8 @@ struct Sampler {
     // update by adding and removing nodes in O(M) operations, M ~ e beta (E_max - E_min) + 40, independent of q.
     // A running error bound decides when a proposal is rebuilt from its node list; spreads beyond DDState::SMAX
     // fall back to the Opitz kernel.
-    bool use_dds = true, dstale = true; DDState DS, DS2; std::vector<double> dx;
-    double dds_tol = 1e-10; long dds_upd = 0, dds_rebuild = 0, dds_fallback = 0;
+    bool fast_root = true; bool use_dds = true, dstale = true; DDState DS, DS2; std::vector<double> dx, rrem, radd;
+    double dds_tol = 1e-10; long dds_upd = 0, dds_rebuild = 0, dds_fallback = 0, dds_shift = 0, root_same = 0;
     bool dds_build(DDState& D, const std::vector<double>& Ex) {
         int n = Ex.size(); dx.resize(n); double lo = 0, hi = 0;
         for (int i = 0; i < n; i++) { dx[i] = -beta * Ex[i]; if (!i || dx[i] < lo) lo = dx[i]; if (!i || dx[i] > hi) hi = dx[i]; }
@@ -61,6 +61,40 @@ struct Sampler {
     Sampler(const Model& mm, double b, unsigned long seed) : m(mm), beta(b), lbeta(std::log(b)), rng(seed), nc(mm.nc) {
         K = new divdiff(64, 8); K2 = new divdiff(64, 8);
         root = m.root0; word.clear(); full_rebuild();
+        // components each diagonal term and each label depends on (operators and Jordan-Wigner strings)
+        auto touches = [&](const CStr& cs, int c) { for (auto& o : cs.ops) if (o.c == c) return true; for (int j : cs.jw) if (j == c) return true; return false; };
+        comp_diag.assign(nc, {}); lab_touch.assign(m.labels.size(), std::vector<char>(nc, 0));
+        for (int c = 0; c < nc; c++) {
+            for (int i : m.diag) if (touches(m.hs[i], c)) comp_diag[c].push_back(i);
+            for (size_t t = 0; t < m.labels.size(); t++) for (int i : m.labels[t].strs) if (touches(m.hs[i], c)) lab_touch[t][c] = 1;
+        }
+    }
+    std::vector<std::vector<int>> comp_diag; std::vector<std::vector<char>> lab_touch; std::vector<int> tcomp, tterm;
+    // Trace for a root that differs from the current one by a displacement on a few components. Hops are fixed
+    // displacements, so every state of the walk moves by the same displacement; only the diagonal terms and hop
+    // amplitudes that involve the changed components are re-evaluated.
+    bool trace_shifted(const std::vector<int>& r2) {
+        const int qq = q(); tcomp.clear();
+        for (int c = 0; c < nc; c++) if (r2[c] != root[c]) tcomp.push_back(c);
+        tterm.clear(); for (int c : tcomp) for (int i : comp_diag[c]) if (std::find(tterm.begin(), tterm.end(), i) == tterm.end()) tterm.push_back(i);
+        S2.resize(S.size()); A2.resize(qq); En2.resize(qq + 1); word2 = word;
+        // one pass in walk order, so that a zero amplitude stops the trace as early as in trace()
+        for (int k = 0; k <= qq; k++) {
+            int* z2 = &S2[(size_t)k * nc]; const int* z = &S[(size_t)k * nc];
+            std::copy(z, z + nc, z2);
+            for (int c : tcomp) {
+                int v = m.norm(c, z[c] + (r2[c] - root[c]));
+                if (m.comps[c].kind == 'B' && (v < 0 || v > m.comps[c].nmax)) return false;   // a hop into it has zero amplitude
+                z2[c] = v;
+            }
+            if (k < qq) {
+                const auto& lt = lab_touch[word[k]]; bool t = false; for (int c : tcomp) if (lt[c]) { t = true; break; }
+                if (t) { cplx d = m.amp(word[k], z2); if (std::abs(d) < 1e-14) return false; A2[k] = d; } else A2[k] = A[k];
+            }
+            double de = 0; for (int i : tterm) de += m.diagval(m.hs[i], z2) - m.diagval(m.hs[i], z);
+            En2[k] = de != 0.0 ? m.E(z2) : En[k];      // full evaluation when it changes: bit-identical to trace()
+        }
+        return true;
     }
     ~Sampler() { delete K; delete K2; }
     double U() { return std::uniform_real_distribution<double>(0, 1)(rng); }
@@ -106,17 +140,22 @@ struct Sampler {
 
     // ------------------------------------------------------------ kernel proposals
     // Returns log d_u of the proposed node multiset (old minus rem plus add, energies in E units).
-    double kprop(const std::vector<double>& rem, const std::vector<double>& add, const std::vector<double>& fullnew) {
+    // shift != 0 (Opitz-based kernels only): every old node is first shifted by +shift in energy, and rem lists the
+    // shifted values. By the shift identity e[x + a] = e^a e[x] this costs nothing: the value moves by -beta*shift,
+    // and the Taylor state, which depends only on x - sigma, is reused with sigma moved by -beta*shift.
+    double kprop(const std::vector<double>& rem, const std::vector<double>& add, const std::vector<double>& fullnew, double shift = 0.0) {
         kmode = 0;
-        if (rem.empty() && add.empty()) return logG;
-        if (rem.size() == 1 && add.size() == 1 && rem[0] == add[0]) return logG;
+        const double dl = -beta * shift;
+        if (rem.empty() && add.empty() && shift == 0.0) return logG;
+        if (rem.size() == 1 && add.size() == 1 && rem[0] == add[0] && shift == 0.0) return logG;
         if (use_dds) {
             if (dstale) { dstale = false; if (!dds_build(DS, En)) dds_fallback++; }
             if (DS.valid) {
                 bool ok = (int)(rem.size() + add.size()) <= std::max(4, q() / 8);
-                for (double e : add) if (!DS.covers(-beta * e)) ok = false;
+                for (double e : add) if (!(-beta * e >= DS.sig + dl && -beta * e <= DS.xmax_ok + dl)) ok = false;
                 if (ok) {
-                    DS2.w = DS.w; DS2.e = DS.e; DS2.ord = DS.ord; DS2.M = DS.M; DS2.sig = DS.sig; DS2.xmax_ok = DS.xmax_ok; DS2.valid = true;
+                    DS2.w = DS.w; DS2.e = DS.e; DS2.ord = DS.ord; DS2.M = DS.M; DS2.sig = DS.sig + dl; DS2.xmax_ok = DS.xmax_ok + dl; DS2.valid = true;
+                    if (rem.empty() && add.empty()) { dds_shift++; kmode = 6; return logG + dl; }
                     for (double e : add) DS2.add(-beta * e);
                     for (double e : rem) DS2.remove(-beta * e);
                     if (DS2.accurate(dds_tol)) { dds_upd++; kmode = 6; return DS2.log_value(); }
@@ -126,7 +165,8 @@ struct Sampler {
             // (vectorized) Opitz kernel and rebuild the state only if the proposal is accepted
             dds_rebuild++; kmode = 5; return logG_opitz(fullnew);
         }
-        if (use_opitz) { kmode = 5; return logG_opitz(fullnew); }
+        if (use_opitz) { kmode = 5; return (rem.empty() && add.empty()) ? logG + dl : logG_opitz(fullnew); }
+        if (shift != 0.0) die("kernel: shifted proposals need an Opitz-based kernel");
         if (rem.empty() && add.size() <= 4) {
             for (double e : add) K->AddElement(-beta * e);
             kmode = 1; kn = add.size(); return logG_of(K);
@@ -228,10 +268,23 @@ struct Sampler {
         propose_root(r2, MV_BASISLAB);
     }
     void propose_root(const std::vector<int>& r2, int id) {     // same word, new root: every node changes
-        word2 = word;
-        if (!trace(r2, word2, S2, En2, A2)) return;
-        closed2 = closed_of(S2, q());
-        double lg2 = kprop(En, En2, En2);
+        if (fast_root) { if (!trace_shifted(r2)) return; closed2 = closed; }
+        else { word2 = word; if (!trace(r2, word2, S2, En2, A2)) return; closed2 = closed_of(S2, q()); }
+        double lg2;
+        if (use_opitz) {
+            // A basis move often changes every energy by the same amount (a component that enters the diagonal only
+            // through its own on-site term) or leaves most energies unchanged. Take the more common of the two
+            // candidate shifts (0 and the change at the root), shift every node by it (free, shift identity), and
+            // update the remaining nodes one by one.
+            const int qq = q(); const double d0 = En2[0] - En[0];
+            auto same = [](double a, double b) { return std::fabs(a - b) <= 1e-12 * (1.0 + std::fabs(a) + std::fabs(b)); };
+            int n0 = 0, nd = 0; for (int k = 0; k <= qq; k++) { double d = En2[k] - En[k]; n0 += same(d, 0.0); nd += same(d, d0); }
+            const double sh = nd > n0 ? d0 : 0.0;
+            rrem.clear(); radd.clear();
+            for (int k = 0; k <= qq; k++) if (!same(En2[k] - En[k], sh)) { rrem.push_back(En[k] + sh); radd.push_back(En2[k]); }
+            if (rrem.empty() && sh == 0.0) root_same++;
+            lg2 = kprop(rrem, radd, En2, sh);
+        } else lg2 = kprop(En, En2, En2);
         finish(r2, lg2, 0.0, id, true);
     }
     void swap_move() {

@@ -118,7 +118,14 @@ M ≈ e·β(E_max − E_min) + 40, independent of q. Adding a node costs O(M) an
 not, so a running error bound is carried and a proposal whose bound exceeds 1e-10 of the value is evaluated afresh.
 Local moves (swap, pair and separated-pair moves, re-rooting, worm, subcycle replacement) therefore cost O(M) in the
 weight instead of O(q·K). Proposals that change many nodes (basis moves change every energy) are valued with the
-Opitz kernel, which is faster than building a state, and the state is rebuilt only if they are accepted. The
+Opitz kernel, which is faster than building a state, and the state is rebuilt only if they are accepted.
+Basis moves (`basis`, `basislab`) are cheaper still. A root change by a displacement D moves every state of the walk by
+D, so only the diagonal terms and hop amplitudes that involve the changed components are re-evaluated, in one pass
+that stops at the first zero amplitude. The energy changes are then often uniform (a component entering the diagonal
+only through its own on-site term) or zero on most of the walk: the more common of the two is applied to every node at
+no cost, by the shift identity e[x + a] = e^a e[x] (the Taylor state depends only on x − σ, so σ simply moves), and
+the remaining nodes are removed and added one by one. In the molecule benchmark at L = 16, 78% of basis proposals
+change no energy and 6% shift all of them uniformly. The
 equal-time estimators use two state builds: the prefix and suffix lists come from one forward and one backward build,
 and every ω_k = F[X + E_k]/(βF[X]) is one trial addition, O(qM) in total instead of one O(q²) divided difference per
 distinct node. Builds add eight nodes at a time along a wavefront so that the sequential recurrences in m run in
@@ -132,18 +139,17 @@ sum on a separate logarithmic scale, which fixes the overflow of `../edd.h` at �
 
 Moves recompute only the states, energies and amplitudes inside the changed window.
 
-| benchmark (single core, CPU ms per sweep) | `upmr_gen` | `upmr --kernel opitz` | `upmr` (dds) |
-|---|---|---|---|
-| U(1) QLM, L = 16, β = 4 | 0.71¹ | 0.31 | 0.17 |
-| U(1) QLM, L = 32, β = 4 | | 1.21 | 0.40 |
-| molecule + Wilson chain + plasmon, L = 4, β = 38.7 | 1.7–2.1 | 0.36–0.37 | 0.33–0.34 |
-| molecule + Wilson chain + plasmon, L = 16, β = 38.7 | 6.2–6.4 | 0.84–1.11 | 0.90–0.95 |
+| benchmark (single core, CPU ms per sweep) | `upmr_gen` | `upmr --kernel opitz`² | `upmr` (dds)² | `upmr` (dds + shifted basis moves) |
+|---|---|---|---|---|
+| U(1) QLM, L = 16, β = 4 | 0.71¹ | 0.31 | 0.17 | 0.17 |
+| U(1) QLM, L = 32, β = 4 | | 1.21 | 0.40–0.62 | 0.39–0.60 |
+| molecule + Wilson chain + plasmon, L = 4, β = 38.7 | 1.7–2.1 | 0.36–0.37 | 0.32–0.33 | 0.30 |
+| molecule + Wilson chain + plasmon, L = 16, β = 38.7 | 6.2–6.4 | 0.84–1.11 | 0.88–0.93 | 0.37–0.41 |
 
-¹ earlier run on an idle machine; all other entries were measured side by side under the same load.
+¹ earlier run on an idle machine; all other entries were measured side by side, two seeds each, under the same
+(heavy) load. ² before the shifted basis moves (commit 193db58).
 
-TFIM chain N = 12, β = 2, energy: `upmr` has 37× higher 1/(σ²·t_CPU) than the spin-1/2 PMR-QMC code. In the
-molecule benchmark about half of the weight evaluations are basis moves, which change every energy and cost the same
-with both kernels; the remaining cost is dominated by them (tracing the walk and one full divided difference each).
+TFIM chain N = 12, β = 2, energy: `upmr` has 37× higher 1/(σ²·t_CPU) than the spin-1/2 PMR-QMC code. 
 
 ## Tests (`tests/`)
 

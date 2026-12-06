@@ -220,8 +220,8 @@ int main(int argc, char** argv) {
       for (int b = 0; b < nb; b++) { double s = 0; for (int i = 0; i < bs; i++) s += Eser[b * bs + i]; s /= bs; vb += (s - mu_) * (s - mu_); }
       vb /= std::max(1, nb); tau = var > 0 ? 0.5 * vb * bs / var : 0; }
     if (S.use_dds) { long t = S.dds_upd + S.dds_rebuild;
-        printf("# dds kernel: %ld proposals, incremental %.4f, Opitz (many nodes changed or inaccurate) %.4f, state builds beyond range %ld, M %d\n", t,
-               t ? S.dds_upd / (double)t : 0.0, t ? S.dds_rebuild / (double)t : 0.0, S.dds_fallback, S.DS.M); }
+        printf("# dds kernel: %ld proposals, incremental %.4f, Opitz (many nodes changed or inaccurate) %.4f, state builds beyond range %ld, M %d; root moves: energies unchanged %ld, pure shifts %ld\n", t,
+               t ? S.dds_upd / (double)t : 0.0, t ? S.dds_rebuild / (double)t : 0.0, S.dds_fallback, S.DS.M, S.root_same, S.dds_shift); }
     printf("# steps_per_sweep %ld sweeps %ld closed_frac %.4f ms_per_sweep %.4f cpu_ms_per_sweep %.4f tau_int_E %.2f q_max %ld\n",
            nsteps, nsweep, (double)nclosed_tot / nsweep, 1e3 * secs / nsweep, 1e3 * cpus / nsweep, tau, S.qmax);
     if (check_every) printf("# check: %ld comparisons, max deviation %.3g\n", nchecks, check_max);
