@@ -103,11 +103,20 @@ reruns with identical parameters, stored in `timing/` (`cpu_ms_per_sweep`).
 ## Kernel accuracy
 
 `edd.h` computes ln|f[E_0..E_q]| for f = exp(-beta x) from the Taylor series of a *balanced* Opitz
-matrix (superdiagonal s = max(1, beta*spread) instead of 1), which keeps the Taylor iterate within
-double-precision range at large q. `kernel_test.py` compares it with 2000-digit divided
+matrix (superdiagonal s = max(1, beta*spread, q/e) instead of 1), which keeps the Taylor iterate within
+double-precision range at large q. The iterate and the running sum are kept on separate logarithmic
+scales, as in `general/opitz.hpp`. `kernel_test.py` compares it with 2000-digit divided
 differences: the absolute error in ln|f| is below 1e-12 for q <= 400, beta <= 10 and energy
 spreads up to 20. On non-convergence or non-finite arithmetic the samplers abort instead of
 returning a wrong weight. `q_max` in each output reports the largest expansion order reached.
+
+Before 2026-12-06 the kernel rescaled the sum together with the iterate. Runs then aborted once
+beta*spread exceeded about 285, and walks with q >~ 650 lost accuracy silently. The current
+kernel passes 590 cases with q <= 2000 and beta*spread <= 1000 against a 140-bit reference, with a
+maximum relative error of 1.3e-14. Below beta*spread ~ 285 the two kernels agree to rounding
+(<= 2e-13). The archived runs reach at most q = 286 and none of them aborted, so the results in
+the paper are unaffected. Same-seed chains can still take a different path after a rounding-level
+difference.
 
 ## License
 
