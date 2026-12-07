@@ -170,6 +170,29 @@ Moves recompute only the states, energies and amplitudes inside the changed wind
 
 TFIM chain N = 12, β = 2, energy: `upmr` has 37× higher 1/(σ²·t_CPU) than the spin-1/2 PMR-QMC code. 
 
+**Bookkeeping (commit a584df8).** Four further changes remove work outside the kernel:
+* a proposal updates the amplitude sums (log |A| and phase) from the changed hop amplitudes only;
+* the equal-time estimators and χ start from the sampler's own divided-difference state, by node removals with an
+  accuracy check, and fall back to a fresh build when it fails (reuse succeeds in 97–100% of measurements;
+  `--no-state-reuse` turns it off and gives the same results);
+* diagonal observables are evaluated from their terms directly and updated only on the terms whose components
+  changed;
+* window, worm and re-root moves change the stored states in place instead of copying all (q+1)·n_c entries.
+
+Same-seed output is bit-identical with and without the in-place updates, and enumeration agrees exactly with the
+code before these changes.
+
+| benchmark (single core, CPU ms per sweep, two seeds) | before | after |
+|---|---|---|
+| U(1) QLM, L = 32, β = 4 | 0.39, 0.35 | 0.22, 0.20 |
+| molecule + Wilson chain + plasmon, L = 16, β = 38.7 | 0.48, 0.42 | 0.33, 0.32 |
+| long-range chain, L = 12, β = 2 | 0.13, 0.16 | 0.11, 0.06 |
+| TFIM chain N = 12, β = 4, with `--fidsus/--chi/--corr` | 0.18, 0.17 | 0.16, 0.15 |
+| TFIM chain N = 16, β = 3 (default moves, worm) | 0.14, 0.09 | 0.11, 0.07 |
+
+Measured side by side (same seed, same load); compare the two columns with each other, not with the table above,
+which was measured under different load.
+
 ## Tests (`tests/`)
 
 * `ed.py` — exact diagonalization from the same input files, written independently of the C++ amplitude code
