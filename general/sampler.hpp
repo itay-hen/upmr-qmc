@@ -112,7 +112,7 @@ struct Sampler {
             if (k < qq) {
                 const auto& lt = lab_touch[word[k]]; bool t = false; for (int c : tcomp) if (lt[c]) { t = true; break; }
                 if (t) {
-                    cplx d = m.amp(word[k], z2); double ad = std::abs(d); if (ad < 1e-14) return false; A2[k] = d;
+                    cplx d = m.amp(word[k], z2); double ad = std::abs(d); if (ad == 0.0) return false; A2[k] = d;
                     if (d != A[k]) { double ao = std::abs(A[k]); la += std::log(ad) - std::log(ao); ph *= (d / ad) * (std::conj(A[k]) / ao); }
                 } else A2[k] = A[k];
             }
@@ -135,7 +135,7 @@ struct Sampler {
         std::copy(r.begin(), r.end(), Sx.begin()); Ex[0] = m.E(&Sx[0]);
         for (int k = 0; k < qq; k++) {
             int* cur = &Sx[(size_t)k * nc]; int* nxt = cur + nc;
-            cplx d = m.amp(w[k], cur); if (std::abs(d) < 1e-14) return false;
+            cplx d = m.amp(w[k], cur); if (std::abs(d) == 0.0) return false;
             Ax[k] = d; std::copy(cur, cur + nc, nxt); m.apply(w[k], nxt); Ex[k + 1] = m.E(nxt);
         }
         return true;
@@ -280,7 +280,7 @@ struct Sampler {
         const int* cur = &S[(size_t)a * nc];
         for (int k = a; k < bnew; k++) {
             int* nxt = &Wst[(size_t)(k - a) * nc];
-            cplx d = m.amp(word2[k], cur); if (std::abs(d) < 1e-14) return false;
+            cplx d = m.amp(word2[k], cur); if (std::abs(d) == 0.0) return false;
             A2[k] = d; std::copy(cur, cur + nc, nxt); m.apply(word2[k], nxt);
             if (k + 1 < bnew) En2[k + 1] = m.E(nxt);
             cur = nxt;
@@ -327,7 +327,8 @@ struct Sampler {
             // candidate shifts (0 and the change at the root), shift every node by it (free, shift identity), and
             // update the remaining nodes one by one.
             const int qq = q(); const double d0 = En2[0] - En[0];
-            auto same = [](double a, double b) { return std::fabs(a - b) <= 1e-12 * (1.0 + std::fabs(a) + std::fabs(b)); };
+            // Tiny energy differences can have order-one beta times energy.
+            auto same = [](double a, double b) { return a == b; };
             int n0 = 0, nd = 0; for (int k = 0; k <= qq; k++) { double d = En2[k] - En[k]; n0 += same(d, 0.0); nd += same(d, d0); }
             const double sh = nd > n0 ? d0 : 0.0;
             rrem.clear(); radd.clear();
@@ -496,7 +497,7 @@ struct Sampler {
         int M = m.labels.size(), qq = q(); if (!M) return;
         if (U() < 0.5) {
             att[MV_WORM_APP]++;
-            int t = Ri(M); const int* zq = st(qq); cplx d = m.amp(t, zq); if (std::abs(d) < 1e-14) return;
+            int t = Ri(M); const int* zq = st(qq); cplx d = m.amp(t, zq); if (std::abs(d) == 0.0) return;
             word2 = word; word2.push_back(t);
             Wst.resize(nc); int* nx = Wst.data(); std::copy(zq, zq + nc, nx); m.apply(t, nx);
             En2 = En; En2.push_back(m.E(nx)); A2 = A; A2.push_back(d); cl2_rows(st(0), nx); s_mode = 2;
@@ -517,7 +518,7 @@ struct Sampler {
         int qq = q(); if (qq < 1 || closed) return;
         if (U() < 0.5) {
             att[MV_ROT_ADV]++;
-            int t = word[0]; const int* zq = st(qq); cplx d = m.amp(t, zq); if (std::abs(d) < 1e-14) return;
+            int t = word[0]; const int* zq = st(qq); cplx d = m.amp(t, zq); if (std::abs(d) == 0.0) return;
             word2.assign(word.begin() + 1, word.end()); word2.push_back(t);
             S2.assign(S.begin() + nc, S.end()); S2.resize((size_t)(qq + 1) * nc); int* nx = &S2[(size_t)qq * nc];
             std::copy(zq, zq + nc, nx); m.apply(t, nx);
@@ -531,7 +532,7 @@ struct Sampler {
             att[MV_ROT_RET]++;
             int t = word[qq - 1]; std::vector<int> r2 = root; m.apply(m.labels[t].inv, &r2[0]);
             if (!m.in_domain(&r2[0])) return;
-            cplx d = m.amp(t, &r2[0]); if (std::abs(d) < 1e-14) return;
+            cplx d = m.amp(t, &r2[0]); if (std::abs(d) == 0.0) return;
             word2.clear(); word2.push_back(t); word2.insert(word2.end(), word.begin(), word.end() - 1);
             S2.resize((size_t)(qq + 1) * nc); std::copy(r2.begin(), r2.end(), S2.begin()); std::copy(S.begin(), S.end() - nc, S2.begin() + nc);
             En2.resize(qq + 1); En2[0] = m.E(&r2[0]); std::copy(En.begin(), En.end() - 1, En2.begin() + 1);
@@ -566,7 +567,7 @@ struct Sampler {
         // reference rates c_t: rms of |d_t(z)| over random states where it is nonzero (any positive value is valid)
         std::mt19937_64 r2(99); std::vector<int> z; cref.assign(M, 1.0);
         for (int t = 0; t < M; t++) { double s2 = 0; int n = 0;
-            for (int k = 0; k < 400; k++) { m.random_state(r2, z); double a = std::abs(m.amp(t, &z[0])); if (a > 1e-14) { s2 += a * a; n++; } }
+            for (int k = 0; k < 400; k++) { m.random_state(r2, z); double a = std::abs(m.amp(t, &z[0])); if (a > 0.0) { s2 += a * a; n++; } }
             if (n) cref[t] = std::sqrt(s2 / n); }
     }
     Disp gdisp(const std::vector<int>& lab, const std::vector<int>& cnt) const {

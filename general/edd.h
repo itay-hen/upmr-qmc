@@ -31,7 +31,9 @@ static double log_dd(const double* E, int n1, double c, OpitzScratch& W) {
     if (L == 0) return -c * E[0];
     double emin = E[0], emax = E[0];
     for (int i = 1; i <= L; i++) { emin = std::min(emin, E[i]); emax = std::max(emax, E[i]); }
-    W.a.resize(L + 1); W.v.assign(L + 1, 0.0); W.t.resize(L + 1);
+    // Confluent limit: exp(-c E) c^L / L! in absolute value.
+    if (emin == emax) return L * std::log(c) - c * emax - std::lgamma(L + 1.0);
+    W.a.resize(L + 1); W.v.assign(L + 1, 0.0); W.t.assign(L + 1, 0.0);
     double* a = W.a.data(); double* v = W.v.data(); double* t = W.t.data();
     const double amax = c * (emax - emin);
     for (int i = 0; i <= L; i++) a[i] = c * (emax - E[i]);
@@ -47,7 +49,8 @@ static double log_dd(const double* E, int n1, double c, OpitzScratch& W) {
     auto setf = [&]() { double d = lv - Sl; fvs = d > 600 ? HUGE_VAL : (d < -700 ? 0.0 : std::exp(d)); };
     for (int k = 1;; k++) {
         const double ik = 1.0 / k; double mx = 0;
-        for (int i = 0; i < L; i++) { double x = (a[i] * v[i] + s * v[i + 1]) * ik; t[i] = x; mx = std::max(mx, x); }
+        // After k bidiagonal products the first L-k entries are still zero.
+        for (int i = std::max(0, L-k); i < L; i++) { double x = (a[i] * v[i] + s * v[i + 1]) * ik; t[i] = x; mx = std::max(mx, x); }
         t[L] = a[L] * v[L] * ik; mx = std::max(mx, t[L]);
         std::swap(v, t);
         if (k >= L && v[0] > 0) {

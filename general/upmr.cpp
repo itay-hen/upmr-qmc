@@ -112,7 +112,7 @@ int main(int argc, char** argv) {
                 }
                 if ((int)w.size() == L) return;
                 for (size_t t = 0; t < m.labels.size(); t++) {
-                    if (std::abs(m.amp(t, &zc[0])) < 1e-14) continue;
+                    if (std::abs(m.amp(t, &zc[0])) == 0.0) continue;
                     std::vector<int> nx = zc; m.apply(t, &nx[0]); w.push_back(t); dfs(nx); w.pop_back();
                 }
             };
@@ -134,6 +134,8 @@ int main(int argc, char** argv) {
     // ---------------------------------------------------------------- Monte Carlo
     long therm = (long)argd("--therm", 1e4), prod = (long)argd("--sweeps", 1e5);
     int nbins = (int)argd("--bins", 50), mevery = (int)argd("--measure-every", 1), cevery = (int)argd("--corr-every", 1);
+    if (nbins < 2 || prod < nbins || mevery < 1 || cevery < 1)
+        die("need at least two bins, one sweep per bin, and positive measurement intervals");
     long check_every = (long)argd("--check", 0); int qh = (int)argd("--qhist", 0);
     double check_max = 0; long nchecks = 0, nsteps_tot = 0;
     auto do_step = [&]() {
@@ -178,7 +180,8 @@ int main(int argc, char** argv) {
         for (long sw = 0; sw < per; sw++) {
             for (long k = nsteps; k > 0; k--) do_step();
             S.refresh_kernel(); nsweep++;
-            if (!S.closed || sw % mevery) continue;
+            // Use the same one-based sweep index for both schedules, across bins.
+            if (!S.closed || nsweep % mevery) continue;
             bool full = (nsweep % cevery) == 0;
             std::vector<std::pair<int, int>> sc, ss; std::vector<int> sf;
             if (!full) { sc.swap(Mz.corr); ss.swap(Mz.sus); sf.swap(Mz.fid); }
@@ -198,10 +201,17 @@ int main(int argc, char** argv) {
     int Bn = bins.size(); long ntot = 0; for (long c : bcnt) ntot += c;
     if (Bn < 2 || ntot == 0) die("need at least two bins with closed visits");
     std::vector<double> tot(NX, 0.0); for (auto& bb : bins) for (int i = 0; i < NX; i++) tot[i] += bb[i];
+    auto check_denominator = [&](int idx) {
+        if (tot[idx] == 0) die("no net sign for measurements, check intervals and closed visits");
+        for (const auto& bin : bins)
+            if (tot[idx] == bin[idx]) die("zero leave-one-bin-out sign, increase sampling");
+    };
+    check_denominator(Mz.i_sign);
+    if (!Mz.corr.empty() || !Mz.sus.empty() || !Mz.fid.empty()) check_denominator(IC);
     auto stat = [&](std::function<double(const std::vector<double>&)> f) {
         std::vector<double> full(NX); for (int i = 0; i < NX; i++) full[i] = tot[i] / ntot;
         double est = f(full), mj = 0, m2 = 0; std::vector<double> jk(Bn);
-        for (int b = 0; b < Bn; b++) { std::vector<double> x(NX); long nn = ntot - bcnt[b]; if (nn <= 0) nn = 1;
+        for (int b = 0; b < Bn; b++) { std::vector<double> x(NX); long nn = ntot - bcnt[b];
             for (int i = 0; i < NX; i++) x[i] = (tot[i] - bins[b][i]) / nn; jk[b] = f(x); mj += jk[b]; }
         mj /= Bn; for (double x : jk) m2 += (x - mj) * (x - mj);
         return std::make_pair(est, std::sqrt(m2 * (Bn - 1) / Bn));
