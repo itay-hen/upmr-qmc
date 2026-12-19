@@ -34,3 +34,14 @@ Modes base, A, B and C are ordinary, global, average and global plus average. bl
 summary.csv contains per-observable means, reference values, 500-visit batch SE, between-chain SE, rank and folded split R-hat maximum, sample variance of linearized ratio contributions, autocorrelation in measurement opportunities (half convention), ESS per wall second and projected cost in seconds for absolute SE 0.01. Cost gains divide baseline by candidate. Bootstrap limits resample batches at fixed times and are descriptive. Open flux visits contribute zeros to both ratio components. chains.csv preserves counts and timing per chain. repeat.csv uses six new chains with no series output, within-chain jackknife and between-chain variance estimates. It uses rounded native output. Never interpret ratios of near-zero variances as speedups.
 
 No speed or ergodicity guarantee follows from exact conditional updates. Keep the original moves. The map-based engine can cost more than full enumeration on small dense examples. Cold global Ising words can exhaust the budget. Inspect skipped and the repeated-chain diagnostics before adopting any option.
+
+### Additional checks
+
+Run these after generating the survey. memory.csv supersedes Python worker RSS for memory comparisons. Its standalone launcher measures one full chain per arm and setting without trace output. The parent worker can inflate the RSS fields in chains.csv and summary.csv.
+
+    g++ -std=c++17 -O2 roots/memory.cpp -o memory
+    python3 roots/memory.py >memory.csv
+    g++ -std=c++17 -O3 roots/star.cpp -o star
+    python3 roots/star.py >star.log
+
+The star experiment measures a single fixed two-flip word, with an independent one-dimensional quadrature reference. The final row intentionally exceeds the transition budget. Its zero placeholders indicate a skipped contraction. No failed contraction enters the main survey.
