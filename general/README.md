@@ -215,3 +215,7 @@ differences, CC BY 4.0, with small additions), `edd.h` (balanced Opitz kernel, u
 ## License
 
 MIT (see `../LICENSE`), except `divdiff.hpp`, which is CC BY 4.0 (see its header).
+
+## Optional conditional roots
+
+See [roots/README.md](roots/README.md) for the independent --root_hb, --block_root_hb and --root_average switches, cost limits, spectator discovery, validation and benchmarks. All default to off.

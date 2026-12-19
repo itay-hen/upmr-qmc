@@ -9,6 +9,8 @@
 #include "measure.hpp"
 
 #include <set>
+#include "roots.hpp"
+#include <iomanip>
 
 static std::vector<std::string> argv_all;
 static bool has(const char* k) { for (auto& a : argv_all) if (a == k) return true; return false; }
@@ -31,6 +33,9 @@ static void usage() {
 "  --chi A:B             int_0^beta C_AB(tau) dtau;    --fidsus A   fidelity susceptibility for H = H0 + lambda A\n"
 "  --kernel dds|opitz|gbh weight evaluation: node-addition Taylor state updated per move (default), full\n"
 "                        double-precision Opitz kernel per proposal, or incremental Gupta-Barash-Hen\n"
+"  --root_hb --block_root_hb --root_average  optional closed-word conditional kernels\n"
+"  --root-spectators     average or block-update a word-dependent spectator set\n"
+"  --root-budget N --root-width N --root-every N --root-series FILE\n"
 "  --check N             every N steps, recompute the weight from scratch and compare (debug)\n"
 "  --qhist L             histogram of q at closed visits (tests)\n"
 "  --enumerate L         exact sums over all closed configurations with q <= L (tests; tiny systems only)\n");
@@ -90,6 +95,31 @@ int main(int argc, char** argv) {
     for (auto& a : args_all("--fidsus")) Mz.fid.push_back(Mz.find_obs(a));
     Mz.setup(); Mz.allow_reuse = !has("--no-state-reuse");   // (debug) measurements rebuild their own kernel states
     int NV = Mz.size();
+    bool global=has("--root_hb"), block=has("--block_root_hb"), average=has("--root_average");
+    int period=(int)argd("--root-every",1);
+    if(period<1) die("invalid root period");
+    std::unique_ptr<Roots> roots_engine;
+    if(global || block || average)
+        roots_engine.reset(new Roots(S,Mz,(int)argd("--root-budget",50000),(int)argd("--root-width",4)));
+    bool spectator=has("--root-spectators");
+    if(roots_engine) {
+        roots_engine->spectators=spectator;
+        roots_engine->estimator_rng.seed(seed^0x524f4f54554cULL);
+        if(average && Mz.i_corr0!=NV) roots_engine->prepare();
+    }
+    auto update_roots=[&](long sweep) {
+        if(!S.closed || sweep%period) return;
+        if(global) roots_engine->run(false);
+        if(block) roots_engine->run(true);
+    };
+    std::ofstream series;
+    if(has("--root-series")) {
+        series.open(arg("--root-series",""));
+        if(!series) die("cannot open series");
+        series << "sweep";
+        for(auto& name:Mz.names) series << " " << name;
+        series << "\n" << std::setprecision(15);
+    }
 
     // ---------------------------------------------------------------- exact enumeration (tests)
     if (has("--enumerate")) {
@@ -152,6 +182,7 @@ int main(int argc, char** argv) {
             bool c0 = S.closed; do_step();
             if (auto_mu && mv.worm) { nclosed_w += S.closed; nst_w++; ntr_w += S.closed != c0; }
         }
+        if(global || block) update_roots(sw+1);
         S.refresh_kernel();
         if (auto_mu && mv.worm && (sw + 1) % win == 0 && sw < therm * 4 / 5 && nst_w > 0) {
             double f = (double)nclosed_w / nst_w;
@@ -177,21 +208,28 @@ int main(int argc, char** argv) {
         std::vector<double> sum(NX, 0.0); long cnt = 0;
         for (long sw = 0; sw < per; sw++) {
             for (long k = nsteps; k > 0; k--) do_step();
+            if(global || block) update_roots(nsweep+1);
             S.refresh_kernel(); nsweep++;
             if (!S.closed || sw % mevery) continue;
             bool full = (nsweep % cevery) == 0;
             std::vector<std::pair<int, int>> sc, ss; std::vector<int> sf;
             if (!full) { sc.swap(Mz.corr); ss.swap(Mz.sus); sf.swap(Mz.fid); }
-            Mz.measure(v);
+            if(!average || !roots_engine->run(spectator,&v)) Mz.measure(v);
+            if(series.is_open()) {
+                series << nsweep;
+                for(int j=0;j<NV;j++) series << " " << (full || j<Mz.i_corr0?v[j]:NAN);
+                series << "\n";
+            }
             if (!full) { sc.swap(Mz.corr); ss.swap(Mz.sus); sf.swap(Mz.fid); }
             for (int i = 0; i < NV; i++) if (full || i < Mz.i_corr0) sum[i] += v[i];
             if (full) sum[IC] += v[Mz.i_sign];
             cnt++; nclosed_tot++;
             if (qh > 0 && S.q() < qh) qhist[S.q()] += 1;
-            Eser.push_back(v[Mz.i_E] / v[Mz.i_sign]);
+            if(v[Mz.i_sign]!=0) Eser.push_back(v[Mz.i_E] / v[Mz.i_sign]);
         }
         bins.push_back(sum); bcnt.push_back(cnt);
     }
+    if(roots_engine) roots_engine->report();
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     double cpus = double(std::clock() - c0) / CLOCKS_PER_SEC;
     // ---- jackknife over bins (ratio estimators <s X>/<s>)
