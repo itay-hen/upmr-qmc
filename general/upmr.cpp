@@ -11,6 +11,7 @@
 #include <set>
 #include "roots.hpp"
 #include "mixing.hpp"
+#include "subgroup.hpp"
 #include <iomanip>
 
 static std::vector<std::string> argv_all;
@@ -34,6 +35,7 @@ static void usage() {
 "  --chi A:B             int_0^beta C_AB(tau) dtau;    --fidsus A   fidelity susceptibility for H = H0 + lambda A\n"
 "  --kernel dds|opitz|gbh weight evaluation: node-addition Taylor state updated per move (default), full\n"
 "                        double-precision Opitz kernel per proposal, or incremental Gupta-Barash-Hen\n"
+"  --subgroup-hb --subgroup-cap D --subgroup-every N --subgroup-single\n"
 "  --supported-worm --bridge LENGTH --bridge-budget N --composite --weighted-refresh --euler-tour\n"
 "  --mix-every N --pt-file FILE --pt-steps N --pt-every N --state-series FILE --initial-word FILE\n"
 "  --root_hb --block_root_hb --root_average  optional closed-word conditional kernels\n"
@@ -108,7 +110,14 @@ int main(int argc, char** argv) {
         die("invalid mixing parameters");
     Ladder ladder(S);
     if (has("--pt-file")) ladder.load(arg("--pt-file",""),seed);
+    std::unique_ptr<SubgroupHB> subgroup;
+    int sg_every=(int)argd("--subgroup-every",1);
+    if (has("--subgroup-hb")) {
+        if (sg_every<1 || !(beta>0) || !std::isfinite(beta)) die("invalid subgroup parameters");
+        subgroup.reset(new SubgroupHB(S,(int)argd("--subgroup-cap",16),!has("--subgroup-single")));
+    }
     auto extras=[&](long sw) {
+        if (subgroup && sw%sg_every==0) subgroup->run();
         if (sw%every==0) mix.step();
         if (!ladder.owned.empty() && sw%pt_every==0) ladder.step(pt_steps);
     };
@@ -273,6 +282,7 @@ int main(int argc, char** argv) {
         }
         bins.push_back(sum); bcnt.push_back(cnt);
     }
+    if (subgroup) subgroup->report();
     mix.report(); ladder.report();
     if(roots_engine) roots_engine->report();
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();

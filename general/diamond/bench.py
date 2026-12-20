@@ -42,7 +42,7 @@ def run(job):
         if L:
             j=np.arange(n)
             psi=sum(((dim[:,a::2]!=1)@((-1.)**(j if a==0 else j//L))/n)**2 for a in (0,1)).mean()
-        counts=' '.join(re.findall(r'^# (?:mix |roots | acc worm_).*',out,re.M))
+        counts=' '.join(re.findall(r'^# (?:subgroup |mix |roots | acc worm_).*',out,re.M))
         return [*job,start,val('RESULT E')/n,val('RESULT q'),np.mean(mag**2),density.mean(),psi,
                 density[:len(z)//2].mean(),density[len(z)//2:].mean(),val('closed_frac'),
                 val('cpu_ms_per_sweep'),val('tau_int_E'),val('max deviation'),val('target_roundtrips'),counts]

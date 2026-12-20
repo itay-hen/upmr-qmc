@@ -1,0 +1,13 @@
+direct 3.20950560948711 series 3.20950560948712
+stat 1 sample 0.4448333 reference 0.4401737 pull 1.63
+stat 2 sample 2.988833 reference 2.989731 pull -0.155
+stat 3 sample 0.3764333 reference 0.3759615 pull 0.169
+stat 4 sample 0.9888333 reference 0.9897312 pull -0.155
+stat 5 sample 1.137833 reference 1.141 pull -0.735
+stat 6 sample 0.8621667 reference 0.8590002 pull 0.735
+full 14.69050440554554
+modulus 14.69050440554554
+sign 0.528666666667
+PASS
+ED full 14.690504405545546
+ED sign 0.521913220790277

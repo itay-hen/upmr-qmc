@@ -1,5 +1,7 @@
 # upmr — general UPMR quantum Monte Carlo
 
+See [subgroup heat bath](subgroup/README.md) for automatic displacement-group discovery, the conditional sampler, proofs and benchmarks.
+
 See [diamond experiments](diamond/README.md) for optional supported worms, bridges, composite updates, weighted refresh, Euler tours and replica exchange.
 
 `upmr` is a generalization of the spin-1/2 PMR-QMC code (`fidsus_pmrqmc`: Barash, Babakhani, Hen 2023, with the
