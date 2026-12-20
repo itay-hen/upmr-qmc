@@ -1,0 +1,20 @@
+bridge p 0.380667 ref 0.380268 z 0.142
+global p 0.219967 ref 0.22083 z 0.36
+block p 0.472633 ref 0.476529 z 1.35
+tour p 0.169033 ref 0.166667 z 1.1
+tour p 0.164933 ref 0.166667 z 0.806
+tour p 0.1652 ref 0.166667 z 0.682
+tour p 0.167267 ref 0.166667 z 0.279
+tour p 0.1635 ref 0.166667 z 1.47
+tour p 0.170067 ref 0.166667 z 1.58
+worm counts 5752 6174 z 0.0221
+refresh counts 1332 2096 z 1.21
+composite counts 454 417 z 0.0491
+through zero 521
+tree p 0.1678 ref 0.166667 z 0.527
+tree p 0.165367 ref 0.166667 z 0.604
+tree p 0.167467 ref 0.166667 z 0.372
+tree p 0.164867 ref 0.166667 z 0.837
+tree p 0.170367 ref 0.166667 z 1.72
+tree p 0.164133 ref 0.166667 z 1.18
+exchange p 0.7918 ref 0.791064 z 0.314
