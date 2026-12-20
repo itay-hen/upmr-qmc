@@ -10,6 +10,7 @@
 
 #include <set>
 #include "roots.hpp"
+#include "mixing.hpp"
 #include <iomanip>
 
 static std::vector<std::string> argv_all;
@@ -33,6 +34,8 @@ static void usage() {
 "  --chi A:B             int_0^beta C_AB(tau) dtau;    --fidsus A   fidelity susceptibility for H = H0 + lambda A\n"
 "  --kernel dds|opitz|gbh weight evaluation: node-addition Taylor state updated per move (default), full\n"
 "                        double-precision Opitz kernel per proposal, or incremental Gupta-Barash-Hen\n"
+"  --supported-worm --bridge LENGTH --bridge-budget N --composite --weighted-refresh --euler-tour\n"
+"  --mix-every N --pt-file FILE --pt-steps N --pt-every N --state-series FILE --initial-word FILE\n"
 "  --root_hb --block_root_hb --root_average  optional closed-word conditional kernels\n"
 "  --root-spectators     average or block-update a word-dependent spectator set\n"
 "  --root-budget N --root-width N --root-every N --root-series FILE\n"
@@ -57,6 +60,17 @@ int main(int argc, char** argv) {
     Sampler S(m, beta, seed);
     { std::string kk = arg("--kernel", "dds"); if (kk != "dds" && kk != "opitz" && kk != "gbh") die("--kernel dds|opitz|gbh");
       S.use_dds = kk == "dds"; S.use_opitz = kk != "gbh"; } S.full_rebuild();
+    if (has("--initial-word")) {
+        std::ifstream input(arg("--initial-word",""));
+        if (!input) die("cannot open initial word");
+        int t;
+        while (input>>std::ws && !input.eof()) {
+            if (!(input>>t) || t<0 || t>=(int)m.labels.size()) die("invalid initial label");
+            S.word.push_back(t);
+        }
+        Mixing::rebuild(S);
+        if (!S.closed) die("initial word is open");
+    }
     // moves
     std::string ml = arg("--moves", "basis,basislab,swap,pair,sep,reroot,sub,worm");
     MoveSet& mv = S.mv; mv = MoveSet{false, false, false, false, false, false, false, false, false, false, false, false, false};
@@ -72,14 +86,37 @@ int main(int argc, char** argv) {
     S.mu = auto_mu ? 1.0 : argd("--mu", 1.0); S.lmu = std::log(S.mu);
     { double kap = arg("--worm-kappa", "auto") == "auto" ? 1.0 / std::max(1, m.nc) : argd("--worm-kappa", 1.0);
       if (!(kap > 0 && kap <= 1)) die("--worm-kappa must lie in (0, 1]"); S.lkap = std::log(kap); S.refresh_kernel(); }
-    if (mv.sub) m.make_templates((int)argd("--tmax", 4), S.templ, S.tinv);
-    if (mv.refresh) {
+    if (mv.sub || has("--composite")) m.make_templates((int)argd("--tmax", 4), S.templ, S.tinv);
+    if (mv.refresh || has("--weighted-refresh")) {
         S.make_groups(arg("--groups", "templates"), (int)argd("--tmax", 4));
         std::string im = arg("--interleave", "confluent"); if (im != "uniform" && im != "confluent") die("--interleave uniform|confluent");
         S.refresh_mode = im == "confluent"; size_t mx = 0; for (auto& g : S.groups) mx = std::max(mx, g.size());
         printf("# refresh: %zu groups (largest %zu labels), interleave=%s\n", S.groups.size(), mx, im.c_str());
     }
     S.make_menu();
+    S.supported_worm=has("--supported-worm");
+    if (S.supported_worm && !mv.worm) die("--supported-worm requires worm in --moves");
+    Mixing mix(S);
+    mix.width=(int)argd("--bridge",0);
+    mix.budget=(int)argd("--bridge-budget",4096);
+    mix.weighted=has("--weighted-refresh");
+    mix.composite=has("--composite");
+    mix.euler=has("--euler-tour");
+    int every=(int)argd("--mix-every",1), pt_every=(int)argd("--pt-every",1);
+    int pt_steps=(int)argd("--pt-steps",40);
+    if (every<1 || pt_every<1 || pt_steps<1 || mix.width<0 || mix.width>64 || mix.budget<1)
+        die("invalid mixing parameters");
+    Ladder ladder(S);
+    if (has("--pt-file")) ladder.load(arg("--pt-file",""),seed);
+    auto extras=[&](long sw) {
+        if (sw%every==0) mix.step();
+        if (!ladder.owned.empty() && sw%pt_every==0) ladder.step(pt_steps);
+    };
+    std::ofstream states;
+    if (has("--state-series")) {
+        states.open(arg("--state-series",""));
+        if (!states) die("cannot open state series");
+    }
     long obs_bad = 0; long bad = m.selftest(S.rng, 500, &obs_bad);
     printf("# upmr: comps=%d labels=%zu diag_strings=%zu templates=%zu observables=%zu hermitian_failures=%ld unreachable_obs_terms=%ld\n",
            m.nc, m.labels.size(), m.diag.size(), S.templ.size(), m.obs.size(), bad, obs_bad);
@@ -183,6 +220,7 @@ int main(int argc, char** argv) {
             if (auto_mu && mv.worm) { nclosed_w += S.closed; nst_w++; ntr_w += S.closed != c0; }
         }
         if(global || block) update_roots(sw+1);
+        extras(sw+1);
         S.refresh_kernel();
         if (auto_mu && mv.worm && (sw + 1) % win == 0 && sw < therm * 4 / 5 && nst_w > 0) {
             double f = (double)nclosed_w / nst_w;
@@ -209,8 +247,14 @@ int main(int argc, char** argv) {
         for (long sw = 0; sw < per; sw++) {
             for (long k = nsteps; k > 0; k--) do_step();
             if(global || block) update_roots(nsweep+1);
+            extras(nsweep+1);
             S.refresh_kernel(); nsweep++;
             if (!S.closed || sw % mevery) continue;
+            if (states.is_open()) {
+                states << nsweep << " " << S.q();
+                for (int x:S.root) states << " " << x;
+                states << "\n";
+            }
             bool full = (nsweep % cevery) == 0;
             std::vector<std::pair<int, int>> sc, ss; std::vector<int> sf;
             if (!full) { sc.swap(Mz.corr); ss.swap(Mz.sus); sf.swap(Mz.fid); }
@@ -229,6 +273,7 @@ int main(int argc, char** argv) {
         }
         bins.push_back(sum); bcnt.push_back(cnt);
     }
+    mix.report(); ladder.report();
     if(roots_engine) roots_engine->report();
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     double cpus = double(std::clock() - c0) / CLOCKS_PER_SEC;

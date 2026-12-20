@@ -116,8 +116,13 @@ struct Sampler {
                     if (d != A[k]) { double ao = std::abs(A[k]); la += std::log(ad) - std::log(ao); ph *= (d / ad) * (std::conj(A[k]) / ao); }
                 } else A2[k] = A[k];
             }
-            double de = 0; for (int i : tterm) de += m.diagval(m.hs[i], z2) - m.diagval(m.hs[i], z);
-            En2[k] = de != 0.0 ? m.E(z2) : En[k];      // full evaluation when it changes: bit-identical to trace()
+            // Cancelling local changes can still alter rounding in m.E.
+            // Reuse only if every changed summand is individually identical.
+            En2[k] = En[k];
+            for (int i : tterm) if (m.diagval(m.hs[i],z2) != m.diagval(m.hs[i],z)) {
+                En2[k] = m.E(z2);
+                break;
+            }
         }
         logAmp2 = la; phAmp2 = ph; amp_ready = true;
         return true;
@@ -394,21 +399,28 @@ struct Sampler {
         }
         return N;
     }
-    void subcycle_move() {
-        if (templ.empty()) return;
+    bool draw_subcycle(const std::vector<int>& src, std::vector<int>& dst, int& j, int& r, int& ell, double& logR) {
+        if (templ.empty()) return false;
         int a = Ri(templ.size()); const Templ& T = templ[a]; const Templ& Ti = templ[tinv[a]];
-        int ell = T.len, r = Ri(ell + 1);
-        std::vector<int> pos; int N = count_windows(word, r, T, &pos);
-        if (N == 0) { att[MV_SUB]++; return; }
-        int j = pos[Ri(N)];
+        ell = T.len; r = Ri(ell + 1);
+        std::vector<int> pos; int N = count_windows(src, r, T, &pos);
+        if (N == 0) return false;
+        j = pos[Ri(N)];
         std::vector<int> wc(T.e.size(), 0), ins, Tbar;
-        for (int k = 0; k < r; k++) for (size_t e = 0; e < T.e.size(); e++) if (T.e[e].first == word[j + k]) { wc[e]++; break; }
+        for (int k = 0; k < r; k++) for (size_t e = 0; e < T.e.size(); e++) if (T.e[e].first == src[j + k]) { wc[e]++; break; }
         for (size_t e = 0; e < T.e.size(); e++) { int n = T.e[e].second - wc[e]; Tbar.push_back(n); for (int k = 0; k < n; k++) ins.push_back(m.labels[T.e[e].first].inv); }
         std::shuffle(ins.begin(), ins.end(), rng);
-        word2.assign(word.begin(), word.begin() + j); word2.insert(word2.end(), ins.begin(), ins.end());
-        word2.insert(word2.end(), word.begin() + j + r, word.end());
-        int N2 = count_windows(word2, ell - r, Ti, nullptr);
-        double logR = std::log((double)N) + log_norderings(Tbar) - std::log((double)N2) - log_norderings(wc);
+        dst.assign(src.begin(), src.begin() + j); dst.insert(dst.end(), ins.begin(), ins.end());
+        dst.insert(dst.end(), src.begin() + j + r, src.end());
+        int N2 = count_windows(dst, ell - r, Ti, nullptr);
+        logR = std::log((double)N) + log_norderings(Tbar) - std::log((double)N2) - log_norderings(wc);
+        return true;
+    }
+    void subcycle_move() {
+        if (templ.empty()) return;
+        int j,r,ell;
+        double logR;
+        if (!draw_subcycle(word,word2,j,r,ell,logR)) { att[MV_SUB]++; return; }
         propose_window(j, j + r, j + ell - r, logR, MV_SUB);
     }
     // cycle re-rooting (block swap of the spin-1/2 code): root -> z_k, word rotated by k; one kernel node changes
@@ -492,24 +504,46 @@ struct Sampler {
         propose_window(s1a, s2b, s2b, 0.0, id);
     }
     // worm: append / retract at the head of the word; the open sector carries the factor mu
+    bool supported_worm = false;
+    // Return log p(t | z). A negative t requests a fresh draw.
+    double head_probability(const int* z, int& t) {
+        int M = m.labels.size();
+        if (!supported_worm) {
+            if (t < 0) t = Ri(M);
+            return -std::log(double(M));
+        }
+        std::vector<double> w(M);
+        double sum = 0;
+        for (int i=0;i<M;++i) {
+            double a = std::abs(m.amp(i,z));
+            if (a >= 1e-14) sum += w[i] = a;
+        }
+        if (!sum) return -INFINITY;
+        if (t < 0) t = std::discrete_distribution<int>(w.begin(),w.end())(rng);
+        return std::log(w[t]/sum);
+    }
     void worm_move() {
         int M = m.labels.size(), qq = q(); if (!M) return;
         if (U() < 0.5) {
             att[MV_WORM_APP]++;
-            int t = Ri(M); const int* zq = st(qq); cplx d = m.amp(t, zq); if (std::abs(d) < 1e-14) return;
+            int t = -1; const int* zq = st(qq);
+            double lp = head_probability(zq,t);
+            if (t < 0) return;
+            cplx d = m.amp(t, zq); if (std::abs(d) < 1e-14) return;
             word2 = word; word2.push_back(t);
             Wst.resize(nc); int* nx = Wst.data(); std::copy(zq, zq + nc, nx); m.apply(t, nx);
             En2 = En; En2.push_back(m.E(nx)); A2 = A; A2.push_back(d); cl2_rows(st(0), nx); s_mode = 2;
             amp_delta(nullptr, 0, &d, 1);
             double lg2 = kprop({}, {En2.back()}, En2);
-            finish(root, lg2, std::log((double)M), MV_WORM_APP, false);
+            finish(root, lg2, -lp, MV_WORM_APP, false);
         } else {
             att[MV_WORM_RET]++; if (qq == 0) return;
             word2 = word; word2.pop_back(); En2.assign(En.begin(), En.end() - 1);
             A2.assign(A.begin(), A.end() - 1); cl2_rows(st(0), st(qq - 1)); s_mode = 3;
             amp_delta(&A[qq - 1], 1, nullptr, 0);
             double lg2 = kprop({En.back()}, {}, En2);
-            finish(root, lg2, -std::log((double)M), MV_WORM_RET, false);
+            int t = word.back();
+            finish(root, lg2, head_probability(st(qq-1),t), MV_WORM_RET, false);
         }
     }
     // open-word rotation (v25 Sec. open_rotation); a null step on closed words
