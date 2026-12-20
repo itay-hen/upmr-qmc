@@ -1,5 +1,7 @@
 # upmr — general UPMR quantum Monte Carlo
 
+See [space-time cluster heat bath](cluster/README.md) for automatic exchange discovery, detailed balance, controls and convergence data.
+
 See [trajectory heat bath](trajectory/README.md) for automatic continuous-time block updates and the optional temperature ladder.
 
 See [subgroup heat bath](subgroup/README.md) for automatic displacement-group discovery, the conditional sampler, proofs and benchmarks.

@@ -1,0 +1,31 @@
+# upmr: comps=48 labels=192 diag_strings=256 templates=320 observables=2 hermitian_failures=0 unreachable_obs_terms=0
+# beta=64 seed=54 moves=basis,basislab,swap,pair,sep,reroot,sub,worm mu=1 worm_kappa=0.02083
+# path blocks 32 largest 16 calls 32000 roots 6554 orders 20867 jumps 157412 grids 11228846 skipped 0 lifts 154222
+# cluster mirrors 75 searched 2683 draws 16000 components 1169280 changed 15690 partial 15333 sector_reject 0
+RESULT sign                         1 0
+RESULT sign_im                      0 0
+RESULT E                            -3.116573698 0.0312
+RESULT E2                           9.708484433 0.19
+RESULT q                            635.65 4.23
+RESULT Ediag                        6.815457552 0.044
+RESULT H_flip                       -9.93203125 0.066
+RESULT Hdiag                        6.815457552 0.044
+RESULT Hdiag_root                   6.826475719 0.16
+RESULT Hoff                         -9.943049417 0.168
+RESULT Hoff_root                    -9.943049417 0.168
+RESULT Cv                           -18.62526272 50.7
+# dds kernel: 1585 proposals, incremental 0.0334, Opitz (many nodes changed or inaccurate) 0.9666, state builds beyond range 1527, M 1710; root moves: energies unchanged 0, pure shifts 2
+# measurement: sampler state reused 6 of 400 closed measurements (removals accurate in 6 of 12 tries)
+# steps_per_sweep 1 sweeps 4000 closed_frac 0.1000 ms_per_sweep 19.9438 cpu_ms_per_sweep 18.2670 tau_int_E 0.60 q_max 762
+# check: 40 comparisons, max deviation 2.24e-16
+#  acc basis      0/428 = 0.0000
+#  acc basis_lab  0/440 = 0.0000
+#  acc swap       359/440 = 0.8159
+#  acc pair_ins   13/239 = 0.0544
+#  acc pair_del   15/239 = 0.0628
+#  acc sep_ins    0/217 = 0.0000
+#  acc sep_del    0/217 = 0.0000
+#  acc subcycle   5/486 = 0.0103
+#  acc reroot     387/432 = 0.8958
+#  acc worm_app   0/405 = 0.0000
+#  acc worm_ret   0/436 = 0.0000

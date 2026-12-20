@@ -13,6 +13,7 @@
 #include "mixing.hpp"
 #include "subgroup.hpp"
 #include "trajectory.hpp"
+#include "cluster.hpp"
 #include <iomanip>
 
 static std::vector<std::string> argv_all;
@@ -36,6 +37,7 @@ static void usage() {
 "  --chi A:B             int_0^beta C_AB(tau) dtau;    --fidsus A   fidelity susceptibility for H = H0 + lambda A\n"
 "  --kernel dds|opitz|gbh weight evaluation: node-addition Taylor state updated per move (default), full\n"
 "                        double-precision Opitz kernel per proposal, or incremental Gupta-Barash-Hen\n"
+"  --cluster-hb [--cluster-steps K --cluster-limit M --cluster-budget B --cluster-global] (requires --path-hb)\n"
 "  --path-replicas N --path-hot BETA --path-rounds N\n"
 "  --path-hb --path-cap D --path-every N --path-steps N --path-slack X\n"
 "  --subgroup-hb --subgroup-cap D --subgroup-every N --subgroup-single\n"
@@ -132,9 +134,17 @@ int main(int argc, char** argv) {
         path_ladder.reset(new PathLadder(*traj,(int)argd("--path-replicas",2),
             argd("--path-hot",beta/4),(int)argd("--path-cap",16),seed));
     }
+    std::unique_ptr<SpaceTime> cluster;
+    int cluster_steps=(int)argd("--cluster-steps",1);
+    if(has("--cluster-hb")) {
+        if(!traj || path_ladder || cluster_steps<1) die("cluster requires --path-hb without a path ladder");
+        cluster.reset(new SpaceTime(*traj,has("--cluster-global"),(int)argd("--cluster-limit",128),
+                                   (int)argd("--cluster-budget",50000)));
+    }
     auto extras=[&](long sw) {
         if(traj && sw%path_every==0) {
             if(path_ladder) path_ladder->step(path_steps,path_rounds);
+            else if(cluster) cluster->run(path_steps,cluster_steps);
             else traj->run(path_steps);
         }
         if (subgroup && sw%sg_every==0) subgroup->run();
@@ -303,6 +313,7 @@ int main(int argc, char** argv) {
         bins.push_back(sum); bcnt.push_back(cnt);
     }
     if (traj) traj->report();
+    if (cluster) cluster->report();
     if (path_ladder) path_ladder->report();
     if (subgroup) subgroup->report();
     mix.report(); ladder.report();
