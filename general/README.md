@@ -1,5 +1,7 @@
 # upmr — general UPMR quantum Monte Carlo
 
+See [trajectory heat bath](trajectory/README.md) for automatic continuous-time block updates and the optional temperature ladder.
+
 See [subgroup heat bath](subgroup/README.md) for automatic displacement-group discovery, the conditional sampler, proofs and benchmarks.
 
 See [diamond experiments](diamond/README.md) for optional supported worms, bridges, composite updates, weighted refresh, Euler tours and replica exchange.

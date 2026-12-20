@@ -12,6 +12,7 @@
 #include "roots.hpp"
 #include "mixing.hpp"
 #include "subgroup.hpp"
+#include "trajectory.hpp"
 #include <iomanip>
 
 static std::vector<std::string> argv_all;
@@ -35,6 +36,8 @@ static void usage() {
 "  --chi A:B             int_0^beta C_AB(tau) dtau;    --fidsus A   fidelity susceptibility for H = H0 + lambda A\n"
 "  --kernel dds|opitz|gbh weight evaluation: node-addition Taylor state updated per move (default), full\n"
 "                        double-precision Opitz kernel per proposal, or incremental Gupta-Barash-Hen\n"
+"  --path-replicas N --path-hot BETA --path-rounds N\n"
+"  --path-hb --path-cap D --path-every N --path-steps N --path-slack X\n"
 "  --subgroup-hb --subgroup-cap D --subgroup-every N --subgroup-single\n"
 "  --supported-worm --bridge LENGTH --bridge-budget N --composite --weighted-refresh --euler-tour\n"
 "  --mix-every N --pt-file FILE --pt-steps N --pt-every N --state-series FILE --initial-word FILE\n"
@@ -116,7 +119,24 @@ int main(int argc, char** argv) {
         if (sg_every<1 || !(beta>0) || !std::isfinite(beta)) die("invalid subgroup parameters");
         subgroup.reset(new SubgroupHB(S,(int)argd("--subgroup-cap",16),!has("--subgroup-single")));
     }
+    std::unique_ptr<Trajectory> traj;
+    int path_every=(int)argd("--path-every",1), path_steps=(int)argd("--path-steps",1);
+    if(has("--path-hb")) {
+        if(path_every<1 || path_steps<1) die("invalid path schedule");
+        traj.reset(new Trajectory(S,(int)argd("--path-cap",16),argd("--path-slack",1)));
+    }
+    std::unique_ptr<PathLadder> path_ladder;
+    int path_rounds=(int)argd("--path-rounds",1);
+    if(has("--path-replicas")) {
+        if(!traj || path_rounds<1 || has("--pt-file")) die("use --path-hb and only one ladder");
+        path_ladder.reset(new PathLadder(*traj,(int)argd("--path-replicas",2),
+            argd("--path-hot",beta/4),(int)argd("--path-cap",16),seed));
+    }
     auto extras=[&](long sw) {
+        if(traj && sw%path_every==0) {
+            if(path_ladder) path_ladder->step(path_steps,path_rounds);
+            else traj->run(path_steps);
+        }
         if (subgroup && sw%sg_every==0) subgroup->run();
         if (sw%every==0) mix.step();
         if (!ladder.owned.empty() && sw%pt_every==0) ladder.step(pt_steps);
@@ -282,6 +302,8 @@ int main(int argc, char** argv) {
         }
         bins.push_back(sum); bcnt.push_back(cnt);
     }
+    if (traj) traj->report();
+    if (path_ladder) path_ladder->report();
     if (subgroup) subgroup->report();
     mix.report(); ladder.report();
     if(roots_engine) roots_engine->report();
