@@ -37,7 +37,7 @@ static void usage() {
 "  --chi A:B             int_0^beta C_AB(tau) dtau;    --fidsus A   fidelity susceptibility for H = H0 + lambda A\n"
 "  --kernel dds|opitz|gbh weight evaluation: node-addition Taylor state updated per move (default), full\n"
 "                        double-precision Opitz kernel per proposal, or incremental Gupta-Barash-Hen\n"
-"  --cluster-hb [--cluster-steps K --cluster-limit M --cluster-budget B --cluster-global] (requires --path-hb)\n"
+"  --cluster-hb [--cluster-steps K --cluster-limit M --cluster-budget B --cluster-global --cluster-no-refine] (requires --path-hb)\n"
 "  --path-replicas N --path-hot BETA --path-rounds N\n"
 "  --path-hb --path-cap D --path-every N --path-steps N --path-slack X\n"
 "  --subgroup-hb --subgroup-cap D --subgroup-every N --subgroup-single\n"
@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
     if(has("--cluster-hb")) {
         if(!traj || path_ladder || cluster_steps<1) die("cluster requires --path-hb without a path ladder");
         cluster.reset(new SpaceTime(*traj,has("--cluster-global"),(int)argd("--cluster-limit",128),
-                                   (int)argd("--cluster-budget",50000)));
+                                   (int)argd("--cluster-budget",50000),!has("--cluster-no-refine")));
     }
     auto extras=[&](long sw) {
         if(traj && sw%path_every==0) {

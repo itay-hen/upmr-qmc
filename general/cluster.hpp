@@ -63,7 +63,7 @@ struct SpaceTime {
         }
         menu.push_back(std::move(a));
     }
-    SpaceTime(Trajectory& tr,bool whole,int limit,int budget):u(tr),m(tr.m),s(tr.s),n(m.nc),global(whole) {
+    SpaceTime(Trajectory& tr,bool whole,int limit,int budget,bool refine=true):u(tr),m(tr.m),s(tr.s),n(m.nc),global(whole) {
         if(limit<1 || budget<1) die("invalid cluster search bounds");
         // Weighted co-occurrence graph. Verify every candidate against full labels.
         std::vector<std::map<int,int>> graph(n);
@@ -71,6 +71,28 @@ struct SpaceTime {
         for(auto& l:m.labels) for(auto x:l.disp) {
             ++degree[x.first];
             for(auto y:l.disp) ++graph[x.first][y.first];
+        }
+        // An automorphism preserves the multiset of (edge weight, neighbor
+        // color) pairs at every refinement depth. Including the old color
+        // ensures a partition can only split. The legacy search can disable pruning.
+        V colors=degree;
+        if(refine){
+            int count=0;
+            for(;;){
+                std::map<V,int> ids;
+                V next(n);
+                for(int i=0;i<n;i++){
+                    std::vector<std::pair<int,int>> neighbors;
+                    for(auto e:graph[i])neighbors.emplace_back(e.second,colors[e.first]);
+                    std::sort(neighbors.begin(),neighbors.end());
+                    V key{colors[i]};
+                    for(auto e:neighbors){key.push_back(e.first);key.push_back(e.second);}
+                    next[i]=ids.emplace(key,int(ids.size())).first->second;
+                }
+                colors.swap(next);
+                if(count==int(ids.size()))break;
+                count=int(ids.size());
+            }
         }
         auto edge=[&](int i,int j) {
             auto it=graph[i].find(j);
@@ -88,7 +110,7 @@ struct SpaceTime {
             if(i<0) { if(moved) compile(p); return; }
             for(int k=1;k<=n && searched<budget && int(menu.size())<limit;++k) {
                 int j=(i+k)%n;
-                if(p[j]>=0 || degree[i]!=degree[j] || m.comps[i].kind!=m.comps[j].kind
+                if(p[j]>=0 || colors[i]!=colors[j] || m.comps[i].kind!=m.comps[j].kind
                    || m.comps[i].nval()!=m.comps[j].nval()) continue;
                 bool ok=true;
                 for(int a:used) if(edge(i,a)!=edge(j,p[a])) {ok=false;break;}

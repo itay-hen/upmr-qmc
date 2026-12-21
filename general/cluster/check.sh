@@ -6,6 +6,8 @@ trap 'rm -rf "$d"' EXIT
 ${CXX:-g++} -O2 -std=c++17 cluster/test.cpp -o "$d/testcluster"
 "$d/testcluster"
 "$d/testcluster" spectator
+${CXX:-g++} -O2 -std=c++17 cluster/discovery.cpp -o "$d/discovery"
+"$d/discovery"
 ./upmr --spec cluster/rigid.spec --beta 2 --therm 1000 --sweeps 30000 --steps 8 --bins 100 --path-hb --cluster-hb --seed 994 --check 100 >"$d/rigid"
 ./upmr --spec trajectory/signed.spec --beta 1.25 --therm 500 --sweeps 60000 --steps 8 --bins 100 --path-hb --cluster-hb --seed 739 --check 100 >"$d/sign"
 python - "$d" <<'PY'
