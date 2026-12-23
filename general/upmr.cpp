@@ -24,7 +24,8 @@ static void usage() {
 "  --sweeps N --therm N --bins N --seed N --steps N --measure-every N --corr-every N\n"
 "  --moves LIST          comma list from: basis,basislab,swap,pair,sep,sub,reroot,reroot_hb,reversal,exchange,worm,rotate,refresh\n"
 "                        (default basis,basislab,swap,pair,sep,reroot,sub,worm); 'all' enables every move\n"
-"  --groups labels|templates|all --interleave uniform|confluent   relation-group refresh options\n"
+"  --groups labels|templates|all|relations --interleave uniform|confluent   relation-group refresh options\n"
+"  --draw exact|reject   refresh counts: exact parity draw where possible (default for relations) or rejection\n"
 "  --tmax 3|4            relation templates for subcycle replacement; --mu X worm multiplier (default: tuned)\n"
 "  --worm-kappa K        open words weigh mu * K^|D|, |D| = size of the defect z_q - z_0 (default 1/nc; 1 = no damping)\n"
 "  --corr A:B --tau t1,t2,...   imaginary-time correlator C_AB(tau) = <A(tau) B>\n"
@@ -70,9 +71,13 @@ int main(int argc, char** argv) {
     if (mv.sub) m.make_templates((int)argd("--tmax", 4), S.templ, S.tinv);
     if (mv.refresh) {
         S.make_groups(arg("--groups", "templates"), (int)argd("--tmax", 4));
-        std::string im = arg("--interleave", "confluent"); if (im != "uniform" && im != "confluent") die("--interleave uniform|confluent");
+        std::string dk = arg("--draw", arg("--groups", "templates") == "relations" ? "exact" : "reject");
+        if (dk != "exact" && dk != "reject") die("--draw exact|reject");
+        S.init_draw(dk == "exact");
+        std::string im = arg("--interleave", arg("--groups", "templates") == "relations" ? "uniform" : "confluent"); if (im != "uniform" && im != "confluent") die("--interleave uniform|confluent");
         S.refresh_mode = im == "confluent"; size_t mx = 0; for (auto& g : S.groups) mx = std::max(mx, g.size());
         printf("# refresh: %zu groups (largest %zu labels), interleave=%s\n", S.groups.size(), mx, im.c_str());
+        if (dk == "exact") printf("# refresh: exact parity draw in %ld of %zu groups\n", (long)std::count(S.gexact.begin(), S.gexact.end(), 1), S.groups.size());
     }
     S.make_menu();
     long obs_bad = 0; long bad = m.selftest(S.rng, 500, &obs_bad);
