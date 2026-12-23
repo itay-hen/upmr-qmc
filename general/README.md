@@ -106,7 +106,35 @@ without the worm, which is irreducible there), and two benchmarks:
 | XX ring N = 8 with fields, β = 4, one group (the ring) | fixes the parity-sector trapping of template moves (⟨∏X⟩ 0.165 ± 0.014 without, ED 0.263), but accepts 0.8% and is ~6× less efficient than the worm |
 
 Large groups fail: when a group has many labels the conditioned draw rarely closes (the 30-label flux ring hits the
-2000-try cap, and refresh becomes a null move). Keep groups to a few labels.
+2000-try cap, and refresh becomes a null move). Keep groups to a few labels, or use relation blocks.
+
+**Relation blocks (`--groups relations`).** Instead of a partition, the move picks from overlapping blocks: every label
+with its inverse, every fundamental GF(2) circuit of the labels whose displacements have order two, and every short
+relation template up to `--tmax`. In a block whose displacements all have order two the counts are drawn exactly
+(`--draw exact`, the default here): the old parity vector plus a null vector of the block, with probability ∝
+∏ tanh(β c_i)^{p_i}, then Poisson counts of the given parity. A single long relation thus has two candidates, where
+rejection would almost never close. Blocks with other displacements, or with nullity above 12, fall back to the capped
+rejection draw. `--draw exact` also works with the other group options; their default stays `reject`, so earlier runs are
+reproduced bit for bit. The default interleaving is `uniform`, which was more efficient than `confluent` in all four
+models where both were timed.
+
+For labels of order two, with amplitudes that never vanish and unconstrained basis moves, refresh over these blocks and
+basis moves are irreducible without the worm. With vanishing amplitudes this can fail, so keep the worm on.
+
+Efficiency 1/(σ²·CPU) of E over the default moves (worm included), from jackknife errors rms-averaged over 8 seeds of about
+5 CPU s each, `refresh` added to the default list; factors below about 1.5 are not established:
+
+| model | `labels` | `relations` |
+|---|---|---|
+| XX ring with fields, N = 8 / 16, β = 4 | 1.1 / 1.8 | 1.3 / 1.8 |
+| ∑X + ∏X + ½∑ZZ, N = 6, β = 2 | 2.3 | 4.0 |
+| same, N = 14 (exact E = −15.567) | stuck: −15.08 to −15.25, one seed −16.50 | −15.53 to −15.60 |
+| XX square lattice with field, 3×3 / 4×4, β = 1 | 2.1 / 1.2 | 3.7 / 1.5 |
+| long-range fermion chain, L = 8, β = 2 | 1.2 | 1.7 |
+| U(1) quantum link model, L = 16, β = 4 | 0.5 | 0.6 |
+
+At N = 14 the default moves alone also stay in one sector for most of the run (−15.09 to −15.42). In the link model 0.1%
+of the proposals are accepted: leave refresh off there. Test: `tests/relation_blocks.py`.
 
 ## Observables
 
@@ -210,6 +238,8 @@ which was measured under different load.
 * `run_mc_tests.py` — every move added on its own to an ergodic base, on six models (qubits with XX/YY/XY terms,
   a fermion/spin-1/boson model with complex hopping, the three-label spin–boson model, a flux-π Hubbard ring
   with a spin-1 and a boson, a spin–boson pair, and the U(1) quantum link model), against ED, several seeds.
+* `relation_blocks.py` — refresh with overlapping relation blocks, against ED and against the exactly solvable 14-spin
+  model whose two parity sectors trap the other moves (about a minute).
 * `--check N` — every N steps, recompute the weight from scratch and compare with the incremental bookkeeping.
 * `kernel_check.cpp`, `kernel_extreme.cpp`, `kernel_opitz.cpp` — the kernels against each other, against `edd.h` and against
   60-digit arithmetic; `kernel_dds.cpp` — random walks of node additions and removals against the Opitz kernel.

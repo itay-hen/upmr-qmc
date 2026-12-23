@@ -10,7 +10,7 @@ int main(int argc,char** argv){
         for(int mode=0;mode<3;mode++){
             s.word.clear();s.root=m.root0;s.full_rebuild();
             if(mode){
-                for(int l=0;l<(int)m.labels.size();l++) if(std::abs(m.amp(l,s.root.data()))>1e-14){
+                for(int l=0;l<(int)m.labels.size();l++) if(std::abs(m.amp(l,s.root.data()))>0.0){
                     s.word={l,m.labels[l].inv};s.full_rebuild();break;
                 }
             }
@@ -23,7 +23,7 @@ int main(int argc,char** argv){
                 if(!m.same_sector(z.data()))return;
                 I x=z;
                 for(int l:s.word){
-                    if(std::abs(m.amp(l,x.data()))<1e-14)return;
+                    if(std::abs(m.amp(l,x.data()))==0.0)return;
                     m.apply(l,x.data());
                 }
                 s.root=z;s.full_rebuild();den+=target[z]=std::exp(s.logW);

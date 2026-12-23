@@ -126,7 +126,7 @@ struct Trajectory {
             }
             for(int t:b.alternatives[kind]) {
                 double w=std::abs(m.amp(t,z.data()));
-                if(w<1e-14) continue;
+                if(w==0.0) continue;
                 y=z; m.apply(t,y.data());
                 if(!m.in_domain(y.data())) die("invalid trajectory hop");
                 M.edges.push_back({h,encode(b,y),t,w});

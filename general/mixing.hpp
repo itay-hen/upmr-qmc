@@ -60,7 +60,7 @@ struct Mixing {
             }
             for (int t=0;t<(int)s.m.labels.size();++t) {
                 if (--left<0) return;
-                if (std::abs(s.m.amp(t,z))<1e-14) continue;
+                if (std::abs(s.m.amp(t,z))==0.0) continue;
                 Vec y(z,z+s.nc);
                 s.m.apply(t,y.data());
                 w[j+k]=t;
@@ -83,10 +83,16 @@ struct Mixing {
             s.draw_subcycle(mid,w,j,r,l,b)) accept(w,a+b,co);
     }
 
+    // Blocks may overlap (--groups relations), so test membership in g itself.
+    Vec members(int g) const {
+        Vec in(s.m.labels.size());
+        for (int t:s.groups[g]) in[t]=1;
+        return in;
+    }
     // Replay has a unique decomposition because group and outside labels
     // are disjoint. The residual count multiplies the score of each pool.
     double interleave(int g,const Vec& outside,int k,Vec& w,bool replay) {
-        Vec z=s.root;
+        Vec z=s.root,in=members(g);
         int i=0,n=outside.size(),p=0;
         double lp=0;
         while (k || i<n) {
@@ -95,7 +101,7 @@ struct Mixing {
             double total=0;
             auto offer=[&](int t,double rate) {
                 double v=std::abs(s.m.amp(t,z.data()));
-                if (v<1e-14) return;
+                if (v==0.0) return;
                 labels.push_back(t);
                 weights.push_back(rate*v);
                 total+=weights.back();
@@ -113,7 +119,7 @@ struct Mixing {
             }
             lp+=std::log(weights[h]/total);
             int t=labels[h];
-            if (s.group_of[t]==g) --k;
+            if (in[t]) --k;
             else ++i;
             s.m.apply(t,z.data());
             ++p;
@@ -124,9 +130,9 @@ struct Mixing {
         ++wr.attempts;
         if (s.groups.empty()) return;
         int g=s.Ri(s.groups.size()),k=0;
-        Vec outside,w;
+        Vec outside,w,in=members(g);
         for (int t:s.word) {
-            if (s.group_of[t]==g) ++k;
+            if (in[t]) ++k;
             else outside.push_back(t);
         }
         int next=k+s.Ri(5)-2;
@@ -231,6 +237,7 @@ struct Ladder {
             b.lkap=target.lkap; b.mu=target.mu; b.lmu=target.lmu;
             b.use_dds=target.use_dds; b.use_opitz=target.use_opitz;
             b.groups=target.groups; b.group_of=target.group_of;
+            b.gnull=target.gnull; b.gexact=target.gexact; b.in_group=target.in_group;
             b.cref=target.cref; b.refresh_mode=target.refresh_mode;
             b.make_menu(); b.full_rebuild();
             id.push_back(slots.size()); slots.push_back(&b);

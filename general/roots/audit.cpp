@@ -44,7 +44,7 @@ int main(int argc,char** argv){
                     }
                 }
                 if(w.size()==4)return;
-                for(int l=0;l<(int)m.labels.size();l++)if(std::abs(m.amp(l,x.data()))>=1e-14){
+                for(int l=0;l<(int)m.labels.size();l++)if(std::abs(m.amp(l,x.data()))>0.0){
                     I v=x; m.apply(l,v.data()); w.push_back(l);dfs(v); w.pop_back();
                 }
             };

@@ -116,7 +116,7 @@ struct SubgroupHB {
                 auto fill=[&](const V& ts,const std::map<V,int>& index,std::vector<Edge>& edges) {
                     for (int t:ts) {
                         double v=std::abs(m.amp(t,z.data()));
-                        if (v<1e-14) continue;
+                        if (v==0.0) continue;
                         V y=z; m.apply(t,y.data());
                         if (!m.in_domain(y.data())) die("illegal subgroup hop");
                         edges.push_back({j,index.at(y),t,v});

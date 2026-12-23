@@ -11,6 +11,7 @@
 #include "opitz.hpp"
 #include "ddstate.hpp"
 #include <chrono>
+#include <set>
 
 enum MoveId { MV_BASIS, MV_BASISLAB, MV_SWAP, MV_PAIR_INS, MV_PAIR_DEL, MV_SEP_INS, MV_SEP_DEL, MV_SUB, MV_REROOT, MV_REROOT_HB,
               MV_REV, MV_EXCH_EQ, MV_EXCH_OPP, MV_WORM_APP, MV_WORM_RET, MV_ROT_ADV, MV_ROT_RET, MV_REFRESH, MV_N };
@@ -112,7 +113,7 @@ struct Sampler {
             if (k < qq) {
                 const auto& lt = lab_touch[word[k]]; bool t = false; for (int c : tcomp) if (lt[c]) { t = true; break; }
                 if (t) {
-                    cplx d = m.amp(word[k], z2); double ad = std::abs(d); if (ad < 1e-14) return false; A2[k] = d;
+                    cplx d = m.amp(word[k], z2); double ad = std::abs(d); if (ad == 0.0) return false; A2[k] = d;
                     if (d != A[k]) { double ao = std::abs(A[k]); la += std::log(ad) - std::log(ao); ph *= (d / ad) * (std::conj(A[k]) / ao); }
                 } else A2[k] = A[k];
             }
@@ -140,7 +141,7 @@ struct Sampler {
         std::copy(r.begin(), r.end(), Sx.begin()); Ex[0] = m.E(&Sx[0]);
         for (int k = 0; k < qq; k++) {
             int* cur = &Sx[(size_t)k * nc]; int* nxt = cur + nc;
-            cplx d = m.amp(w[k], cur); if (std::abs(d) < 1e-14) return false;
+            cplx d = m.amp(w[k], cur); if (std::abs(d) == 0.0) return false;
             Ax[k] = d; std::copy(cur, cur + nc, nxt); m.apply(w[k], nxt); Ex[k + 1] = m.E(nxt);
         }
         return true;
@@ -285,7 +286,7 @@ struct Sampler {
         const int* cur = &S[(size_t)a * nc];
         for (int k = a; k < bnew; k++) {
             int* nxt = &Wst[(size_t)(k - a) * nc];
-            cplx d = m.amp(word2[k], cur); if (std::abs(d) < 1e-14) return false;
+            cplx d = m.amp(word2[k], cur); if (std::abs(d) == 0.0) return false;
             A2[k] = d; std::copy(cur, cur + nc, nxt); m.apply(word2[k], nxt);
             if (k + 1 < bnew) En2[k + 1] = m.E(nxt);
             cur = nxt;
@@ -332,7 +333,8 @@ struct Sampler {
             // candidate shifts (0 and the change at the root), shift every node by it (free, shift identity), and
             // update the remaining nodes one by one.
             const int qq = q(); const double d0 = En2[0] - En[0];
-            auto same = [](double a, double b) { return std::fabs(a - b) <= 1e-12 * (1.0 + std::fabs(a) + std::fabs(b)); };
+            // Tiny energy differences can have order-one beta times energy.
+            auto same = [](double a, double b) { return a == b; };
             int n0 = 0, nd = 0; for (int k = 0; k <= qq; k++) { double d = En2[k] - En[k]; n0 += same(d, 0.0); nd += same(d, d0); }
             const double sh = nd > n0 ? d0 : 0.0;
             rrem.clear(); radd.clear();
@@ -516,7 +518,7 @@ struct Sampler {
         double sum = 0;
         for (int i=0;i<M;++i) {
             double a = std::abs(m.amp(i,z));
-            if (a >= 1e-14) sum += w[i] = a;
+            sum += w[i] = a;
         }
         if (!sum) return -INFINITY;
         if (t < 0) t = std::discrete_distribution<int>(w.begin(),w.end())(rng);
@@ -529,7 +531,7 @@ struct Sampler {
             int t = -1; const int* zq = st(qq);
             double lp = head_probability(zq,t);
             if (t < 0) return;
-            cplx d = m.amp(t, zq); if (std::abs(d) < 1e-14) return;
+            cplx d = m.amp(t, zq); if (std::abs(d) == 0.0) return;
             word2 = word; word2.push_back(t);
             Wst.resize(nc); int* nx = Wst.data(); std::copy(zq, zq + nc, nx); m.apply(t, nx);
             En2 = En; En2.push_back(m.E(nx)); A2 = A; A2.push_back(d); cl2_rows(st(0), nx); s_mode = 2;
@@ -551,7 +553,7 @@ struct Sampler {
         int qq = q(); if (qq < 1 || closed) return;
         if (U() < 0.5) {
             att[MV_ROT_ADV]++;
-            int t = word[0]; const int* zq = st(qq); cplx d = m.amp(t, zq); if (std::abs(d) < 1e-14) return;
+            int t = word[0]; const int* zq = st(qq); cplx d = m.amp(t, zq); if (std::abs(d) == 0.0) return;
             word2.assign(word.begin() + 1, word.end()); word2.push_back(t);
             S2.assign(S.begin() + nc, S.end()); S2.resize((size_t)(qq + 1) * nc); int* nx = &S2[(size_t)qq * nc];
             std::copy(zq, zq + nc, nx); m.apply(t, nx);
@@ -565,7 +567,7 @@ struct Sampler {
             att[MV_ROT_RET]++;
             int t = word[qq - 1]; std::vector<int> r2 = root; m.apply(m.labels[t].inv, &r2[0]);
             if (!m.in_domain(&r2[0])) return;
-            cplx d = m.amp(t, &r2[0]); if (std::abs(d) < 1e-14) return;
+            cplx d = m.amp(t, &r2[0]); if (std::abs(d) == 0.0) return;
             word2.clear(); word2.push_back(t); word2.insert(word2.end(), word.begin(), word.end() - 1);
             S2.resize((size_t)(qq + 1) * nc); std::copy(r2.begin(), r2.end(), S2.begin()); std::copy(S.begin(), S.end() - nc, S2.begin() + nc);
             En2.resize(qq + 1); En2[0] = m.E(&r2[0]); std::copy(En.begin(), En.end() - 1, En2.begin() + 1);
@@ -577,7 +579,7 @@ struct Sampler {
     }
 
     // ------------------------------------------------------------ relation-group refresh
-    // Labels are partitioned into groups (closed under inversion). One move deletes every occurrence of the labels of
+    // Labels are partitioned into groups (closed under inversion); --groups relations uses overlapping blocks instead. One move deletes every occurrence of the labels of
     // a group g from the word, draws new counts N'_i ~ Poisson(beta c_i) conditioned on sum_i N'_i v_i = d_g (the
     // group's current net displacement, so closure is preserved for any partition), orders them uniformly at random
     // and interleaves them into the remaining word s. Interleaving: 0 = uniform over positions; 1 = confluent, the
@@ -585,6 +587,77 @@ struct Sampler {
     //   P(gap counts k) = K! |F[nodes of s, node j repeated k_j + 1 times]| / (beta^K |F[nodes of s]|).
     std::vector<std::vector<int>> groups; std::vector<int> group_of; std::vector<double> cref; int refresh_mode = 1;
     long refresh_fail = 0;
+    // Relation blocks (--groups relations). Blocks may overlap: one per label (with its inverse), one per fundamental
+    // GF(2) circuit of the parity-type labels, one per short relation template. Each move picks a block with a fixed
+    // probability, so overlap does not affect detailed balance.
+    // Exact draw: in a block whose displacements are all of order two, the old parity vector solves the closure
+    // constraint, and every solution is that vector plus a null vector of the block. A solution p has probability
+    // proportional to prod_i tanh(lambda_i)^{p_i}; the counts are then Poisson conditioned on their parities.
+    // Blocks with other displacements, or with nullity above MAXNULL, use the capped rejection draw. The choice
+    // depends on the block only, which both directions share.
+    static constexpr int MAXNULL = 12;
+    using Bits = std::vector<char>;
+    std::vector<std::vector<Bits>> gnull; std::vector<char> gexact, in_group;
+    bool order_two(int t) const {
+        for (auto& e : m.labels[t].disp) { const Comp& c = m.comps[e.first]; if (!(c.kind == 'F' || (c.kind == 'S' && c.nval() == 2))) return false; }
+        return true;
+    }
+    std::vector<Bits> nullspace(const std::vector<int>& lab) const {     // null vectors over GF(2), one per dependent column
+        const int n = lab.size(); std::vector<std::pair<Bits, Bits>> piv(m.nc); std::vector<Bits> out;
+        for (int i = 0; i < n; i++) {
+            Bits d(m.nc, 0), w(n, 0); w[i] = 1; for (auto& e : m.labels[lab[i]].disp) d[e.first] = 1;
+            bool indep = false;
+            for (int c = 0; c < m.nc && !indep; c++) if (d[c]) {
+                if (piv[c].first.empty()) { piv[c] = {d, w}; indep = true; }
+                else { for (int x = 0; x < m.nc; x++) d[x] ^= piv[c].first[x]; for (int x = 0; x < n; x++) w[x] ^= piv[c].second[x]; }
+            }
+            if (!indep) out.push_back(w);
+        }
+        return out;
+    }
+    int poisson_parity(double l, int par) {                              // Poisson(l) conditioned on n = par (mod 2)
+        if (l > 20) { std::poisson_distribution<int> P(l); int n; do n = P(rng); while ((n & 1) != par); return n; }
+        const double Z = par ? std::sinh(l) : std::cosh(l); double u = U() * Z, t = par ? l : 1.0; int k = par;
+        for (;; k += 2) { u -= t; if (u < 0) return k; t *= l * l / ((k + 1.0) * (k + 2.0)); if (t < 1e-18 * Z && k > l) return k; }
+    }
+    void exact_counts(int g, const std::vector<int>& N, std::vector<int>& N2) {
+        const auto& G = groups[g]; const auto& Nv = gnull[g]; const size_t n = G.size(), nsol = size_t(1) << Nv.size();
+        std::vector<double> lt(n), w(nsol); for (size_t i = 0; i < n; i++) lt[i] = std::log(std::tanh(beta * cref[G[i]]));
+        Bits p(n); for (size_t i = 0; i < n; i++) p[i] = N[i] & 1;
+        auto flip = [&](size_t j) { for (size_t i = 0; i < n; i++) p[i] ^= Nv[j][i]; };
+        double mx = -INFINITY, tot = 0;                                  // solutions in Gray-code order
+        for (size_t c = 0; c < nsol; c++) {
+            if (c) flip(__builtin_ctzll(c));
+            double l = 0; for (size_t i = 0; i < n; i++) if (p[i]) l += lt[i];
+            w[c] = l; mx = std::max(mx, l);
+        }
+        for (double& x : w) { x = std::exp(x - mx); tot += x; }
+        double u = U() * tot; size_t c = 0; for (; c + 1 < nsol; c++) { u -= w[c]; if (u < 0) break; }
+        for (size_t i = 0; i < n; i++) p[i] = N[i] & 1;
+        const size_t gray = c ^ (c >> 1); for (size_t j = 0; j < Nv.size(); j++) if (gray >> j & 1) flip(j);
+        for (size_t i = 0; i < n; i++) N2[i] = poisson_parity(beta * cref[G[i]], p[i]);
+    }
+    void make_relation_blocks(int tmax) {
+        const int M = m.labels.size(); std::set<std::vector<int>> B;
+        auto add = [&](std::vector<int> v) {                             // close under inversion, sort, drop repeats
+            for (size_t i = 0, n = v.size(); i < n; i++) v.push_back(m.labels[v[i]].inv);
+            std::sort(v.begin(), v.end()); v.erase(std::unique(v.begin(), v.end()), v.end()); B.insert(v);
+        };
+        for (int t = 0; t < M; t++) add({t});
+        std::vector<int> two; for (int t = 0; t < M; t++) if (order_two(t)) two.push_back(t);
+        for (auto& w : nullspace(two)) { std::vector<int> v; for (size_t i = 0; i < two.size(); i++) if (w[i]) v.push_back(two[i]); add(v); }
+        std::vector<Templ> T; std::vector<int> Ti; m.make_templates(tmax, T, Ti);
+        for (auto& x : T) { std::vector<int> v; for (auto& e : x.e) v.push_back(e.first); add(v); }
+        groups.assign(B.begin(), B.end());
+    }
+    void init_draw(bool exact) {
+        gnull.assign(groups.size(), {}); gexact.assign(groups.size(), 0); in_group.assign(m.labels.size(), 0);
+        if (exact) for (size_t g = 0; g < groups.size(); g++) {
+            bool two = true; for (int t : groups[g]) two = two && order_two(t);
+            if (!two) continue;
+            gnull[g] = nullspace(groups[g]); gexact[g] = (int)gnull[g].size() <= MAXNULL;
+        }
+    }
     void make_groups(const std::string& kind, int tmax) {
         int M = m.labels.size(); std::vector<int> par(M); for (int i = 0; i < M; i++) par[i] = i;
         std::function<int(int)> f = [&](int x) { return par[x] == x ? x : par[x] = f(par[x]); };
@@ -594,14 +667,16 @@ struct Sampler {
         else if (kind == "templates") {
             std::vector<Templ> T; std::vector<int> Ti; m.make_templates(tmax, T, Ti);
             for (auto& x : T) for (auto& e : x.e) uni(x.e[0].first, e.first);
-        } else if (kind != "labels") die("--groups labels|templates|all");
+        } else if (kind != "labels" && kind != "relations") die("--groups labels|templates|all|relations");
         std::map<int, int> id; group_of.assign(M, -1);
         for (int t = 0; t < M; t++) { int r = f(t); if (!id.count(r)) { id[r] = groups.size(); groups.emplace_back(); } group_of[t] = id[r]; groups[id[r]].push_back(t); }
         // reference rates c_t: rms of |d_t(z)| over random states where it is nonzero (any positive value is valid)
         std::mt19937_64 r2(99); std::vector<int> z; cref.assign(M, 1.0);
         for (int t = 0; t < M; t++) { double s2 = 0; int n = 0;
-            for (int k = 0; k < 400; k++) { m.random_state(r2, z); double a = std::abs(m.amp(t, &z[0])); if (a > 1e-14) { s2 += a * a; n++; } }
+            for (int k = 0; k < 400; k++) { m.random_state(r2, z); double a = std::abs(m.amp(t, &z[0])); if (a > 0.0) { s2 += a * a; n++; } }
             if (n) cref[t] = std::sqrt(s2 / n); }
+        if (kind == "relations") make_relation_blocks(tmax);
+        init_draw(false);
     }
     Disp gdisp(const std::vector<int>& lab, const std::vector<int>& cnt) const {
         std::map<int, int> acc; for (size_t i = 0; i < lab.size(); i++) for (auto& d : m.labels[lab[i]].disp) acc[d.first] += cnt[i] * d.second;
@@ -615,11 +690,12 @@ struct Sampler {
     void refresh_move() {
         att[MV_REFRESH]++;
         int g = Ri(groups.size()); const std::vector<int>& G = groups[g]; int qq = q();
+        std::fill(in_group.begin(), in_group.end(), 0); for (int t : G) in_group[t] = 1;
         std::vector<int> s, kold, N(G.size(), 0); s.reserve(qq);
         int cur = 0;   // gap counts of the old group events relative to s
         kold.assign(1, 0);
         for (int i = 0; i < qq; i++) {
-            if (group_of[word[i]] == g) { kold.back()++; N[std::find(G.begin(), G.end(), word[i]) - G.begin()]++; }
+            if (in_group[word[i]]) { kold.back()++; N[std::find(G.begin(), G.end(), word[i]) - G.begin()]++; }
             else { s.push_back(word[i]); kold.push_back(0); }
         }
         (void)cur;
@@ -628,6 +704,7 @@ struct Sampler {
         // conditioned Poisson counts (capped rejection: a failed draw is a null move, and its probability depends only
         // on d, which both directions share, so detailed balance holds)
         std::vector<int> N2(G.size()); bool ok = false;
+        if (gexact[g]) { exact_counts(g, N, N2); ok = true; }
         for (int tr = 0; tr < 2000 && !ok; tr++) {
             for (size_t i = 0; i < G.size(); i++) N2[i] = std::poisson_distribution<int>(beta * cref[G[i]])(rng);
             ok = gdisp(G, N2) == d;
@@ -707,7 +784,9 @@ struct Sampler {
         double la; cplx ph; amp_sums(Ax, la, ph);
         divdiff D(64, 8); kbuild(&D, Ex); double lg = logG_of(&D);
         double dev = std::fabs(la + lg - logAmp - logG) / std::max(1.0, std::fabs(la + lg));
-        if (Sx != S || Ex != En) dev = std::max(dev, 1.0);
+        if (Sx != S || Ex.size() != En.size()) dev = std::max(dev, 1.0);
+        else for (size_t i = 0; i < Ex.size(); i++)      // summation order may change the last bit of an energy
+            if (std::fabs(Ex[i] - En[i]) > 1e-12 * (1.0 + std::fabs(Ex[i]))) dev = std::max(dev, 1.0);
         dev = std::max(dev, std::abs(ph - phAmp));
         if (closed != closed_of(Sx, q()) || dft != (closed ? 0 : defect_of(Sx, q()))) dev = std::max(dev, 1.0);
         return dev;

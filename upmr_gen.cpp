@@ -148,7 +148,8 @@ struct Model {
         return a;
     }
     double E(const int* z) const {
-        string key(nc, '\0'); for (int c = 0; c < nc; c++) key[c] = (char)z[c];
+        // Keep all bits of each occupation, including boson levels above 255.
+        string key(reinterpret_cast<const char*>(z), sizeof(*z) * nc);
         auto it = Ecache.find(key); if (it != Ecache.end()) return it->second;
         int tmp[MAXC]; double e = 0;
         for (auto& s : diag) e += act(s, z, tmp).real();
@@ -193,7 +194,7 @@ struct Model {
             }
             for (size_t t = 0; t < labels.size(); t++) {
                 cplx a = amp(t, &z[0]); z2 = z; apply(t, &z2[0]);
-                if (!in_domain(&z2[0])) { if (std::abs(a) > 1e-14) bad++; continue; }
+                if (!in_domain(&z2[0])) { if (std::abs(a) > 0.0) bad++; continue; }
                 cplx b = amp(labels[t].inv, &z2[0]);
                 if (std::abs(b - std::conj(a)) > 1e-12) bad++;
             }
@@ -203,11 +204,11 @@ struct Model {
 };
 
 // ---------------------------------------------------------------- sampler
-struct Eval { bool ok; double logw; cplx ph; vector<double> En; vector<int> states; };
+struct Eval { bool ok; double logw, ldd; cplx ph; vector<double> En; vector<int> states; };
 
 struct Sampler {
     Model& m; double beta; std::mt19937_64 rng; int nc;
-    vector<int> root, word; double logw = 0; cplx ph = 1; vector<double> En; vector<int> st;
+    vector<int> root, word; double logw = 0, ldd = 0; cplx ph = 1; vector<double> En; vector<int> st;
     bool use_sub = false, use_nonlocal = false, use_worm = false; double mu = 1.0;
     bool use_reroot = false, use_rev = false, use_exch = false;   // individual nonlocal moves
     bool use_sep = false, use_rot = false;                         // separated pairs, open-word rotation
@@ -216,7 +217,7 @@ struct Sampler {
 
     Sampler(Model& mm, double b, unsigned long seed) : m(mm), beta(b), rng(seed) {
         nc = m.nc; root = m.root0;
-        auto e = eval(root, word); logw = e.logw; ph = e.ph; En = e.En; st = e.states;
+        auto e = eval(root, word); logw = e.logw; ldd = e.ldd; ph = e.ph; En = e.En; st = e.states;
     }
     double U() { return std::uniform_real_distribution<double>(0, 1)(rng); }
     int Ri(int n) { return std::uniform_int_distribution<int>(0, n - 1)(rng); }
@@ -228,14 +229,15 @@ struct Sampler {
         for (int k = 0; k < q; k++) {
             int* cur = &e.states[(size_t)k*nc]; int* nxt = &e.states[(size_t)(k+1)*nc];
             cplx d = m.amp(w[k], cur); double ad = std::abs(d);
-            if (ad < 1e-14) { e.ok = false; e.logw = -INFINITY; return e; }
+            if (ad == 0.0) { e.ok = false; e.logw = -INFINITY; return e; }
             e.ph *= d / ad; la += std::log(ad);
             std::copy(cur, cur + nc, nxt); m.apply(w[k], nxt);
             if (!m.in_domain(nxt)) { e.ok = false; e.logw = -INFINITY; return e; }
             e.En[k+1] = m.E(nxt);
         }
         if (q % 2) e.ph = -e.ph;
-        e.logw = la + log_edd(e.En, beta);
+        e.ldd = log_edd(e.En, beta);
+        e.logw = la + e.ldd;
         if (!closed_of(e.states, q)) e.logw += std::log(mu);
         return e;
     }
@@ -245,7 +247,7 @@ struct Sampler {
         Eval e = eval(r2, w2); if (!e.ok) return false;
         if (expect_equal && std::fabs(e.logw - logw) > 1e-8) weight_check_fail++;
         double a = e.logw - logw + logR;
-        if (a >= 0 || U() < std::exp(a)) { root = r2; word = w2; logw = e.logw; ph = e.ph; En = e.En; st = e.states; s.second++; return true; }
+        if (a >= 0 || U() < std::exp(a)) { root = r2; word = w2; logw = e.logw; ldd = e.ldd; ph = e.ph; En = e.En; st = e.states; s.second++; return true; }
         return false;
     }
     // ---- moves
@@ -411,6 +413,10 @@ struct Sampler {
         }
     }
     void step() {
+        if (m.labels.empty()) {
+            if (!m.canonical && m.cons.empty()) basis_comp();
+            return;
+        }
         vector<int> menu = {8, 1, 2};
         if (!m.canonical && m.cons.empty()) menu.push_back(0);   // single-component moves break most constraints
         if (use_sub) menu.push_back(3);
@@ -476,6 +482,29 @@ int main(int argc, char** argv) {
     S.targeted_reversal = argd(argc, argv, "--targeted", 1) > 0;
     S.use_worm = argd(argc, argv, "--worm", 0) > 0; S.mu = argd(argc, argv, "--mu", 1.0);
     S.use_sep = argd(argc, argv, "--seppair", 0) > 0; S.use_rot = argd(argc, argv, "--rotate", 0) > 0;
+    // Self-inverse binary labels have a GF(2) parity invariant under pair
+    // moves. A dependent family needs relation moves or an open sector.
+    if (!S.use_sub && !S.use_worm) {
+        vector<vector<unsigned char>> piv(m.nc);
+        for (const auto& l : m.labels) {
+            vector<unsigned char> v(m.nc); bool binary = true;
+            for (auto d : l.disp) {
+                const Comp& c = m.comps[d.first];
+                if (c.kind != 'F' && !(c.kind == 'S' && c.d == 2)) { binary=false; break; }
+                v[d.first]=1;
+            }
+            if (!binary) continue;
+            bool independent=false;
+            for (int j=0; j<m.nc; ++j) if (v[j]) {
+                if (piv[j].empty()) { piv[j]=v; independent=true; break; }
+                for (int k=j; k<m.nc; ++k) v[k]^=piv[j][k];
+            }
+            if (!independent) {
+                fprintf(stderr,"WARNING pair moves restrict label parity. Use --worm 1 or a spanning --sub 1 template set.\n");
+                break;
+            }
+        }
+    }
     if (S.use_sub) S.make_templates((int)argd(argc, argv, "--tmax", 4));
     long bad = m.selftest(S.rng, 2000);
     printf("spec=%s comps=%d labels=%zu diag_strings=%zu templates=%zu hermitian_pairing_failures=%ld\n",
@@ -501,12 +530,30 @@ int main(int argc, char** argv) {
             nsweep++; qmax = std::max(qmax, (long)S.word.size());
             if (!S.is_closed()) continue;
             int q = S.word.size(); double p = S.ph.real();
-            double lf0 = log_edd(S.En, beta), Eest = S.En[0];
-            if (q > 0) { vector<double> E1(S.En.begin() + 1, S.En.end()); Eest = S.En[0] - std::exp(log_edd(E1, beta) - lf0); }
+            double lf0 = S.ldd, Eest = S.En[0];
+            if (q > 0) {
+                static thread_local OpitzScratch scratch;
+                Eest -= std::exp(log_dd(S.En.data() + 1, q, beta, scratch) - lf0);
+            }
             vector<double> v(NV, 0); v[0] = p; v[1] = S.ph.imag(); v[2] = p * Eest; v[3] = p * q;
             for (int t : S.word) v[4 + m.labels[t].tag] += p;
-            vector<double> om(q + 1);
-            for (int k = 0; k <= q; k++) { vector<double> E2 = S.En; E2.push_back(S.En[k]); om[k] = std::exp(log_edd(E2, beta) - lf0) / beta; }
+            // Equal energies give identical repeated-node weights. Reuse them
+            // without changing the order of the observable sum.
+            vector<double> om;
+            if (NO > 0) {
+                om.resize(q + 1);
+                vector<double> E2 = S.En;
+                E2.push_back(0);
+                for (int k = 0; k <= q; k++) {
+                    int i = 0;
+                    while (i < k && S.En[i] != S.En[k]) ++i;
+                    if (i < k) om[k] = om[i];
+                    else {
+                        E2.back() = S.En[k];
+                        om[k] = std::exp(log_edd(E2, beta) - lf0) / beta;
+                    }
+                }
+            }
             for (int o = 0; o < NO; o++) {
                 v[4 + T + o] = p * m.obsval(o, &S.st[0]);
                 double a = 0; for (int k = 0; k <= q; k++) a += om[k] * m.obsval(o, &S.st[(size_t)k*S.nc]);
@@ -541,7 +588,7 @@ int main(int argc, char** argv) {
     printf("RESULT");
     auto pr = [&](const string& nm, int i, double fac) {
         auto r = stat([&](const vector<double>& x) { return fac * x[i] / x[0]; });
-        printf(" %s %.6f %.6f", nm.c_str(), r.first, r.second);
+        printf(" %s %.12g %.12g", nm.c_str(), r.first, r.second);
     };
     pr("E", 2, 1); pr("q", 3, 1);
     for (int t = 0; t < T; t++) if (m.offtag[t]) pr("H_" + m.tags[t], 4 + t, -1.0 / beta);

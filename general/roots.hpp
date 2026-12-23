@@ -204,7 +204,7 @@ struct Roots {
                     int l=s.word[k]; I y=z;
                     for(int j:support[l]) y[j]=m.norm(j,z[j]+(s.st(k)[j]-s.root[j]));
                     cplx a=m.amp(l,y.data()); double mag=std::abs(a);
-                    if(mag<1e-14) {la=-INFINITY;break;}
+                    if(mag==0.0) {la=-INFINITY;break;}
                     if(out && (k==0 || k==q-1)) {
                         for(int j=0;j<n;j++) y[j]=m.norm(j,z[j]+(s.st(k)[j]-s.root[j]));
                         for(int h=0;h<no;h++) {

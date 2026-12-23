@@ -1,6 +1,6 @@
 CXX ?= g++
 CXXFLAGS ?= -O3 -march=native -std=c++17 -Wall -Wno-sign-compare -Wno-unused-variable -Wno-self-assign -Wno-nontrivial-memcall
-upmr: cluster.hpp trajectory.hpp subgroup.hpp mixing.hpp roots.hpp upmr.cpp model.hpp sampler.hpp measure.hpp divdiff.hpp opitz.hpp ddstate.hpp
+upmr: cluster.hpp trajectory.hpp subgroup.hpp mixing.hpp roots.hpp upmr.cpp model.hpp sampler.hpp measure.hpp divdiff.hpp opitz.hpp edd.h ddstate.hpp
 	$(CXX) $(CXXFLAGS) -o upmr upmr.cpp
 clean:
 	rm -f upmr

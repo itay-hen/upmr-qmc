@@ -245,7 +245,7 @@ struct Model {
                     if (G.tails.empty() && add.empty()) continue;
                     G.tails.insert(G.tails.end(), add.begin(), add.end());
                     bool covered = true;
-                    for (auto& z : probe) if (std::abs(obs_group(G, &z[0])) > 1e-14 && n_valid(G, &z[0]) == 0) { covered = false; break; }
+                    for (auto& z : probe) if (std::abs(obs_group(G, &z[0])) > 0.0 && n_valid(G, &z[0]) == 0) { covered = false; break; }
                     if (covered) break;
                 }
                 if (G.tails.empty()) die("observable " + O.name + ": its displacement is not a product of at most 4 Hamiltonian labels");
@@ -313,7 +313,7 @@ struct Model {
         std::vector<int> t = tail; std::sort(t.begin(), t.end()); int n = 0; std::vector<int> z(y, y + nc);
         do {
             std::vector<int> w = z; bool ok = true;
-            for (int l : t) { if (std::abs(amp(l, &w[0])) < 1e-14) { ok = false; break; } apply(l, &w[0]); if (!in_domain(&w[0])) { ok = false; break; } }
+            for (int l : t) { if (std::abs(amp(l, &w[0])) == 0.0) { ok = false; break; } apply(l, &w[0]); if (!in_domain(&w[0])) { ok = false; break; } }
             if (ok) n++;
         } while (std::next_permutation(t.begin(), t.end()));
         return n;
@@ -333,12 +333,12 @@ struct Model {
             if (eim > 1e-10) bad++;
             for (size_t t = 0; t < labels.size(); t++) {
                 cplx a = amp(t, &z[0]); z2 = z; apply(t, &z2[0]);
-                if (!in_domain(&z2[0])) { if (std::abs(a) > 1e-14) bad++; continue; }
+                if (!in_domain(&z2[0])) { if (std::abs(a) > 0.0) bad++; continue; }
                 cplx b = amp(labels[t].inv, &z2[0]);
                 if (std::abs(b - std::conj(a)) > 1e-10 * std::max(1.0, std::abs(a))) bad++;
             }
             for (auto& O : obs) for (auto& G : O.groups)
-                if (std::abs(obs_group(G, &z[0])) > 1e-14 && n_valid(G, &z[0]) == 0) ob++;
+                if (std::abs(obs_group(G, &z[0])) > 0.0 && n_valid(G, &z[0]) == 0) ob++;
         }
         if (obs_bad) *obs_bad = ob;
         return bad;

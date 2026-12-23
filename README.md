@@ -122,3 +122,7 @@ difference.
 
 MIT, see `LICENSE`, except `general/divdiff.hpp`, which is the Gupta–Barash–Hen divided-difference code
 (Comput. Phys. Commun. 254, 107385 (2020)) with small additions and remains under CC BY 4.0, as stated in its header.
+
+### Coverage of closed walks
+
+The legacy upmr_gen pair-only menu leaves the parity of each self-inverse label unchanged. The driver warns about dependent binary labels under that menu. Use a worm with positive open weight or verify that subcycle moves cover the required relations and physical support. A missing warning does not establish connectivity, particularly for mixed moduli. The general driver checks nonzero denominators for measured ratios. Both measurement intervals count production sweeps from one, so correlators use the common multiples.

@@ -188,8 +188,8 @@ struct SpaceTime {
             }
             for(int i:a.touch[t]) b.join(v,leg[i]);
             double cur=std::abs(m.amp(t,z.data())),alt=j<0?0:std::abs(m.amp(j,r.data()));
-            if(!(cur>=1e-14)) die("invalid cluster input");
-            b.bias(v,alt<1e-14?-INFINITY:std::log(alt)-std::log(cur));
+            if(!(cur>0)) die("invalid cluster input");
+            b.bias(v,alt==0.0?-INFINITY:std::log(alt)-std::log(cur));
             m.apply(t,z.data());
             if(j>=0) m.apply(j,r.data());
             else for(auto e:m.labels[t].disp) r[p[e.first]]=z[e.first];
