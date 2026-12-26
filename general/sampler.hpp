@@ -118,7 +118,7 @@ struct Sampler {
                 } else A2[k] = A[k];
             }
             double de = 0; for (int i : tterm) de += m.diagval(m.hs[i], z2) - m.diagval(m.hs[i], z);
-            En2[k] = de != 0.0 ? m.E(z2) : En[k];      // full evaluation when it changes: bit-identical to trace()
+            En2[k] = de != 0.0 ? ordered_energy(z2) : En[k];      // full evaluation when it changes: bit-identical to trace()
         }
         logAmp2 = la; phAmp2 = ph; amp_ready = true;
         return true;
@@ -131,13 +131,55 @@ struct Sampler {
     bool same_state(int a, int b) const { return std::equal(&S[(size_t)a * nc], &S[(size_t)a * nc] + nc, &S[(size_t)b * nc]); }
 
     // ------------------------------------------------------------ full evaluation (from scratch)
+    // One cursor per sampler, distinct from the current accepted root.
+    // comp_diag already includes dependencies through Jordan-Wigner signs.
+    mutable std::vector<int> last_state, diag_index;
+    mutable std::vector<double> diag_terms, diag_prefix;
+    double ordered_energy(const int* state) const {
+#if !defined(PMR_NO_DIAGONAL) && !defined(PMR_LEGACY_WALK) && !defined(__FAST_MATH__)
+        const int count = int(m.diag.size());
+        if (count >= 16 && count <= 1048576 && m.hs.size() <= 8388608 &&
+            int(comp_diag.size()) == nc) {
+            int first = count, last = -1;
+            if (last_state.empty()) {
+                diag_index.resize(m.hs.size());
+                diag_terms.resize(count);
+                diag_prefix.resize(count+1);
+                for (int i = 0; i < count; ++i) {
+                    diag_index[m.diag[i]] = i;
+                    diag_terms[i] = m.diagval(m.hs[m.diag[i]], state);
+                }
+                first = 0;
+                last = count-1;
+            } else {
+                for (int c = 0; c < nc; ++c) if (last_state[c] != state[c]) {
+                    for (int id : comp_diag[c]) {
+                        const int i = diag_index[id];
+                        diag_terms[i] = m.diagval(m.hs[id], state);
+                        first = std::min(first, i);
+                        last = std::max(last, i);
+                    }
+                }
+            }
+            last_state.assign(state, state+nc);
+            for (int i = first; i < count; ++i) {
+                const double next = diag_prefix[i] + diag_terms[i];
+                if (i >= last && !std::memcmp(&next, &diag_prefix[i+1], sizeof next)) break;
+                diag_prefix[i+1] = next;
+            }
+            return diag_prefix.back();
+        }
+#endif
+        return m.E(state);
+    }
+
     bool trace(const std::vector<int>& r, const std::vector<int>& w, std::vector<int>& Sx, std::vector<double>& Ex, std::vector<cplx>& Ax) const {
         int qq = w.size(); Sx.resize((size_t)(qq + 1) * nc); Ex.resize(qq + 1); Ax.resize(qq);
-        std::copy(r.begin(), r.end(), Sx.begin()); Ex[0] = m.E(&Sx[0]);
+        std::copy(r.begin(), r.end(), Sx.begin()); Ex[0] = ordered_energy(&Sx[0]);
         for (int k = 0; k < qq; k++) {
             int* cur = &Sx[(size_t)k * nc]; int* nxt = cur + nc;
             cplx d = m.amp(w[k], cur); if (std::abs(d) == 0.0) return false;
-            Ax[k] = d; std::copy(cur, cur + nc, nxt); m.apply(w[k], nxt); Ex[k + 1] = m.E(nxt);
+            Ax[k] = d; std::copy(cur, cur + nc, nxt); m.apply(w[k], nxt); Ex[k + 1] = ordered_energy(nxt);
         }
         return true;
     }
@@ -283,7 +325,7 @@ struct Sampler {
             int* nxt = &Wst[(size_t)(k - a) * nc];
             cplx d = m.amp(word2[k], cur); if (std::abs(d) == 0.0) return false;
             A2[k] = d; std::copy(cur, cur + nc, nxt); m.apply(word2[k], nxt);
-            if (k + 1 < bnew) En2[k + 1] = m.E(nxt);
+            if (k + 1 < bnew) En2[k + 1] = ordered_energy(nxt);
             cur = nxt;
         }
         if (!std::equal(cur, cur + nc, &S[(size_t)bold * nc])) die("window move broke closure");
@@ -501,7 +543,7 @@ struct Sampler {
             int t = Ri(M); const int* zq = st(qq); cplx d = m.amp(t, zq); if (std::abs(d) == 0.0) return;
             word2 = word; word2.push_back(t);
             Wst.resize(nc); int* nx = Wst.data(); std::copy(zq, zq + nc, nx); m.apply(t, nx);
-            En2 = En; En2.push_back(m.E(nx)); A2 = A; A2.push_back(d); cl2_rows(st(0), nx); s_mode = 2;
+            En2 = En; En2.push_back(ordered_energy(nx)); A2 = A; A2.push_back(d); cl2_rows(st(0), nx); s_mode = 2;
             amp_delta(nullptr, 0, &d, 1);
             double lg2 = kprop({}, {En2.back()}, En2);
             finish(root, lg2, std::log((double)M), MV_WORM_APP, false);
@@ -523,7 +565,7 @@ struct Sampler {
             word2.assign(word.begin() + 1, word.end()); word2.push_back(t);
             S2.assign(S.begin() + nc, S.end()); S2.resize((size_t)(qq + 1) * nc); int* nx = &S2[(size_t)qq * nc];
             std::copy(zq, zq + nc, nx); m.apply(t, nx);
-            En2.assign(En.begin() + 1, En.end()); En2.push_back(m.E(nx));
+            En2.assign(En.begin() + 1, En.end()); En2.push_back(ordered_energy(nx));
             A2.assign(A.begin() + 1, A.end()); A2.push_back(d); cl2(qq);
             std::vector<int> r2(st(1), st(1) + nc);
             amp_delta(&A[0], 1, &d, 1);
@@ -536,7 +578,7 @@ struct Sampler {
             cplx d = m.amp(t, &r2[0]); if (std::abs(d) == 0.0) return;
             word2.clear(); word2.push_back(t); word2.insert(word2.end(), word.begin(), word.end() - 1);
             S2.resize((size_t)(qq + 1) * nc); std::copy(r2.begin(), r2.end(), S2.begin()); std::copy(S.begin(), S.end() - nc, S2.begin() + nc);
-            En2.resize(qq + 1); En2[0] = m.E(&r2[0]); std::copy(En.begin(), En.end() - 1, En2.begin() + 1);
+            En2.resize(qq + 1); En2[0] = ordered_energy(&r2[0]); std::copy(En.begin(), En.end() - 1, En2.begin() + 1);
             A2.resize(qq); A2[0] = d; std::copy(A.begin(), A.end() - 1, A2.begin() + 1); cl2(qq);
             amp_delta(&A[qq - 1], 1, &d, 1);
             double lg2 = kprop({En[qq]}, {En2[0]}, En2);
@@ -689,8 +731,8 @@ struct Sampler {
             logq_f += -std::lgamma(q2 + 1.0); logq_r += -std::lgamma(qq + 1.0);
         } else {
             // energies of the nodes of s (states reached by applying the labels of s to the root)
-            std::vector<double> Es(qr + 1); std::vector<int> z = root; Es[0] = m.E(&z[0]);
-            for (int j = 0; j < qr; j++) { m.apply(s[j], &z[0]); if (!m.in_domain(&z[0])) { refresh_fail++; return; } Es[j + 1] = m.E(&z[0]); }
+            std::vector<double> Es(qr + 1); std::vector<int> z = root; Es[0] = ordered_energy(&z[0]);
+            for (int j = 0; j < qr; j++) { m.apply(s[j], &z[0]); if (!m.in_domain(&z[0])) { refresh_fail++; return; } Es[j + 1] = ordered_energy(&z[0]); }
             std::vector<double> dv; for (double e : Es) if (std::find(dv.begin(), dv.end(), e) == dv.end()) dv.push_back(e);
             std::vector<double> conf(Es.begin(), Es.end());
             for (int t = 0; t < K2; t++) {

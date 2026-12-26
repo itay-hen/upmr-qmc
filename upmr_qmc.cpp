@@ -91,9 +91,10 @@ struct Model {
 };
 
 // ---------------------------------------------------------------- sampler
-struct Eval { bool ok; double logw; int sign; vector<double> En; vector<int> states; };
+struct Eval { vector<double> hops; bool ok; double logw; int sign; vector<double> En; vector<int> states; };
 
 struct Sampler {
+    vector<double> accepted_hops;
     Model& m; double beta; std::mt19937_64 rng;
     int nc;
     vector<int> root; vector<int> word;   // configuration (word may be open in worm mode)
@@ -106,7 +107,7 @@ struct Sampler {
 
     Sampler(Model& mm, double b, unsigned long seed) : m(mm), beta(b), rng(seed) {
         nc = m.ncomp(); root.assign(nc, 0);
-        auto e = eval(root, word); logw = e.logw; sgn = e.sign; En = e.En; st = e.states;
+        auto e = eval(root, word); logw = e.logw; sgn = e.sign; En = e.En; st = e.states; accepted_hops.swap(e.hops);
     }
     double U() { return std::uniform_real_distribution<double>(0, 1)(rng); }
     int Ri(int n) { return std::uniform_int_distribution<int>(0, n - 1)(rng); }
@@ -120,13 +121,38 @@ struct Sampler {
         int q = (int)w.size();
         e.states.resize((size_t)(q + 1) * nc);
         std::copy(r.begin(), r.end(), e.states.begin());
-        e.En.resize(q + 1); e.En[0] = m.E(&e.states[0]);
+        e.En.resize(q + 1);
+        int left = 0, tail = 0;
+        const int old = int(word.size());
+        // st, En and accepted_hops are installed together on acceptance.
+        // Invalid or rejected candidates never publish partial records.
+#if !defined(PMR_FULL_REPLAY) && !defined(PMR_LEGACY_WALK) && !defined(__FAST_MATH__)
+        if (size_t(q) <= (64u << 20)/sizeof(double)) {
+            e.hops.resize(q);
+            if (r == root && int(accepted_hops.size()) == old && !En.empty()) {
+                while (left < q && left < old && w[left] == word[left]) ++left;
+                while (tail < q-left && tail < old-left &&
+                       w[q-1-tail] == word[old-1-tail]) ++tail;
+            }
+        }
+#endif
+        e.En[0] = left ? En[0] : m.E(&e.states[0]);
         for (int k = 0; k < q; k++) {
             int* cur = &e.states[(size_t)k*nc]; int* nxt = &e.states[(size_t)(k+1)*nc];
-            double d = m.amp(w[k], cur);
+            // Equal labels alone do not imply an equal join in an open walk.
+            if (tail && k == q-tail &&
+                !std::equal(cur, cur+nc, st.data()+size_t(old-tail)*nc)) tail = 0;
+            const int j = k < left ? k : (k >= q-tail ? old-(q-k) : -1);
+            double d = j < 0 ? m.amp(w[k], cur) : accepted_hops[j];
+            if (!e.hops.empty()) e.hops[k] = d;
             if (d == 0) { e.ok = false; e.logw = -INFINITY; return e; }
             if (d < 0) e.sign = -e.sign;
             la += std::log(std::fabs(d));
+            if (j >= 0) {
+                std::copy_n(st.data()+size_t(j+1)*nc, nc, nxt);
+                e.En[k+1] = En[j+1];
+                continue;
+            }
             std::copy(cur, cur + nc, nxt); m.apply(w[k], nxt);
             e.En[k+1] = m.E(nxt);
         }
@@ -145,7 +171,7 @@ struct Sampler {
         if (expect_equal && std::fabs(e.logw - logw) > 1e-8) weight_check_fail++;
         double a = e.logw - logw + logR;
         if (a >= 0 || U() < std::exp(a)) {
-            root = r2; word = w2; logw = e.logw; sgn = e.sign; En = e.En; st = e.states; s.second++;
+            root = r2; word = w2; logw = e.logw; sgn = e.sign; En = e.En; st = e.states; accepted_hops.swap(e.hops); s.second++;
             return true;
         }
         return false;
