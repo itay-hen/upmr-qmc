@@ -236,7 +236,15 @@ struct Snapshot {
     ExExFloat factor;
     std::vector<double> nodes;
     std::vector<ExExFloat> aux, values, rows;
+    // Bulk prefixes depend on the original whole-list parameters,
+    // even when a recursive restart subsequently changes s or mu.
+    double initial_mean = 0;
+    int initial_scale = 0;
 } saved;
+#if !defined(PMR_NO_DD_PREFIX) && defined(PMR_ENABLE_BULK_PREFIX)
+// Extra active payload is bounded to four 1 MiB checkpoints per evaluator.
+Snapshot prefixes[4];
+#endif
 
 double *z2;
 ExExFloat *h, *ddd;
@@ -292,6 +300,9 @@ divdiff& operator=(const divdiff& other){ // copy assignment operator
 
 void AllocateMem(){
 	saved.nodes.clear();
+#if !defined(PMR_NO_DD_PREFIX) && defined(PMR_ENABLE_BULK_PREFIX)
+    for (auto& slot : prefixes) slot.nodes.clear();
+#endif
 	z = new double[maxlen]; h = new ExExFloat[maxlen+extralen+1];
 	divdiffs = new ExExFloat[maxlen+extralen+1]; ddd = new ExExFloat[maxlen*smax];
 	CurrentLength = 0; s = 1;
@@ -386,58 +397,96 @@ void Reserve(int len){ // make room for len values (contents are discarded); shr
 	else if(maxlen > 2*len + 96){ FreeMem(); maxlen = len + len/2 + 48; AllocateMem(); }
 }
 
-// Reserve first. AddAll chooses its center and scale from the entire
-// sequence, so a saved prefix must never be extended in this backend.
+protected:
+void restore_fresh(const Snapshot& hit) {
+    const int len = int(hit.nodes.size());
+    CurrentLength = len;
+    s = hit.levels;
+    mu = hit.center;
+    expmu = hit.factor;
+    std::copy(hit.nodes.begin(), hit.nodes.end(), z);
+    std::copy(hit.aux.begin(), hit.aux.end(), h);
+    std::copy(hit.values.begin(), hit.values.end(), divdiffs);
+    for (int k = 0; k < s-1; ++k)
+        std::copy_n(hit.rows.data()+k*len, len, ddd+k*maxlen);
+}
+
+public:
+// Reserve first. Only a complete match bypasses whole-list parameter selection.
 void Build(const double* inputs, int count) {
     Reserve(count);
 #if !defined(PMR_REFERENCE_DD) && !defined(PMR_NO_DD_CACHE) && !defined(__FAST_MATH__)
     const bool cacheable = std::fegetround() == FE_TONEAREST;
     const int capacity = maxlen;
-    const int len = int(saved.nodes.size());
-    if (cacheable && len && len == count && saved.capacity == maxlen && saved.levels <= smax) {
-        int i = 0;
-        for (; i < len; ++i) {
-            const double node = inputs[i];
-            if (memcmp(&node, &saved.nodes[i], sizeof node) != 0) break;
-        }
-        if (i == len) {
-            CurrentLength = len;
-            s = saved.levels;
-            mu = saved.center;
-            expmu = saved.factor;
-            std::copy(saved.nodes.begin(), saved.nodes.end(), z);
-            std::copy(saved.aux.begin(), saved.aux.end(), h);
-            std::copy(saved.values.begin(), saved.values.end(), divdiffs);
-            for (int k = 0; k < s-1; ++k)
-                std::copy_n(saved.rows.data()+k*len, len, ddd+k*maxlen);
-            return;
-        }
+    auto remember = [&](Snapshot& slot, int length, size_t budget) {
+        const size_t aux_size = size_t(maxlen) + extralen + 1;
+        if (!cacheable || capacity != maxlen || length < 16 || s < 1 || s > smax ||
+            aux_size > budget/sizeof(ExExFloat) ||
+            size_t(length) > budget/sizeof(ExExFloat)/size_t(s)) return;
+        const size_t row_size = size_t(s-1) * length;
+        if ((aux_size + length + row_size)*sizeof(ExExFloat) +
+                size_t(length)*sizeof(double) > budget) return;
+        // Publish the key last, so an allocation failure leaves a miss.
+        slot.nodes.clear();
+        slot.capacity = maxlen;
+        slot.levels = s;
+        slot.center = mu;
+        slot.factor = expmu;
+        slot.aux.assign(h, h+aux_size);
+        slot.values.assign(divdiffs, divdiffs+length);
+        slot.rows.resize(row_size);
+        for (int k = 0; k < s-1; ++k)
+            std::copy_n(ddd+k*maxlen, length, slot.rows.data()+k*length);
+        slot.nodes.assign(z, z+length);
+    };
+    if (cacheable && !saved.nodes.empty() && int(saved.nodes.size()) == count &&
+        saved.capacity == maxlen && saved.levels <= smax &&
+        memcmp(inputs, saved.nodes.data(), count*sizeof(double)) == 0) {
+        restore_fresh(saved);
+        return;
     }
 #endif
-    memcpy(z, inputs, count*sizeof(double)); AddAll(count);
+    memcpy(z, inputs, count*sizeof(double));
+#if !defined(PMR_NO_DD_PREFIX) && defined(PMR_ENABLE_BULK_PREFIX) && !defined(PMR_REFERENCE_DD) && !defined(PMR_NO_DD_CACHE) && !defined(__FAST_MATH__)
+    if (cacheable && count > 16 && count < maxlen) {
+        // Use AddAll's exact whole-list operations, including its zero sentinels.
+        const int scale = (int)ceil(maxAbsDiff(z, count)/3.5);
+        if (scale <= smax) {
+            const double center = mean(z, count);
+            CurrentLength = 0;
+            for (int k = 3; k >= 0; --k) {
+                const auto& slot = prefixes[k];
+                const int len = int(slot.nodes.size());
+                if (len && len <= count && slot.capacity == maxlen && slot.levels <= smax &&
+                    slot.initial_scale == scale &&
+                    memcmp(&center, &slot.initial_mean, sizeof center) == 0 &&
+                    memcmp(z, slot.nodes.data(), len*sizeof(double)) == 0) {
+                    restore_fresh(slot);
+                    break;
+                }
+            }
+            if (!CurrentLength) AddElement(z[0], scale, center);
+            // Capture outer boundaries only. Recursive AddAll never saves a prefix.
+            for (int k = 0; k < 4; ++k) {
+                const int boundary = 16 << k;
+                if (boundary >= count) break;
+                if (boundary <= CurrentLength) continue;
+                while (CurrentLength < boundary) AddElement(z[CurrentLength]);
+                auto& slot = prefixes[k];
+                slot.nodes.clear();
+                slot.initial_scale = scale;
+                slot.initial_mean = center;
+                remember(slot, boundary, 1u << 20);
+            }
+            while (CurrentLength < count) AddElement(z[CurrentLength]);
+        } else AddAll(count);
+    } else
+#endif
+    {
+        AddAll(count);
+    }
 #if !defined(PMR_REFERENCE_DD) && !defined(PMR_NO_DD_CACHE) && !defined(__FAST_MATH__)
-    // Cache at most 16 MiB of active data. A resize during the build can
-    // affect the recurrence, so require unchanged capacity from entry.
-    const size_t aux_size = size_t(maxlen) + extralen + 1;
-    constexpr size_t budget = 16u*1024*1024;
-    if (!cacheable || capacity != maxlen || count < 16 || s < 1 || s > smax ||
-        aux_size > budget/sizeof(ExExFloat) ||
-        size_t(count) > budget/sizeof(ExExFloat)/size_t(s)) return;
-    const size_t row_size = size_t(s-1) * count;
-    if ((aux_size + count + row_size)*sizeof(ExExFloat) +
-            size_t(count)*sizeof(double) > budget) return;
-    // Publish the key last, so an allocation failure leaves a miss.
-    saved.nodes.clear();
-    saved.capacity = maxlen;
-    saved.levels = s;
-    saved.center = mu;
-    saved.factor = expmu;
-    saved.aux.assign(h, h+aux_size);
-    saved.values.assign(divdiffs, divdiffs+count);
-    saved.rows.resize(row_size);
-    for (int k = 0; k < s-1; ++k)
-        std::copy_n(ddd+k*maxlen, count, saved.rows.data()+k*count);
-    saved.nodes.assign(z, z+count);
+    remember(saved, count, 16u << 20);
 #endif
 }
 
