@@ -1,0 +1,6 @@
+# cluster mirrors 1 searched 22 draws 500000 components 922010 changed 298336 partial 204267 sector_reject 0
+N 500000 states 64 tested pairs 96 max flow pull 2.734 max stationary pull 3.0767
+# cluster mirrors 1 searched 22 draws 500000 components 500000 changed 158775 partial 0 sector_reject 0
+N 500000 states 64 tested pairs 32 max flow pull 1.6071 max stationary pull 2.6492
+rigid E -1.766272113 0.0106 -1.7598178973799703 check 3.33e-15
+sign sign 0.5147140478 0.00511 0.521913220790277 check 1.04e-15

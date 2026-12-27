@@ -1,0 +1,3 @@
+mean time 0.4097357 exact 0.4104246 SE 0.00139, flows 15236 21966, expected ratio 0.6876317 pull 0.8214
+signed ladder 0 sign 0.523 exact .52191322 q 2.206133 returns 0
+signed ladder 1 sign 0.5151667 exact .52191322 q 2.233417 returns 5631

@@ -10,6 +10,12 @@
 #include "block.hpp"
 
 #include <set>
+#include "roots.hpp"
+#include "mixing.hpp"
+#include "subgroup.hpp"
+#include "trajectory.hpp"
+#include "cluster.hpp"
+#include <iomanip>
 
 static std::vector<std::string> argv_all;
 static bool has(const char* k) { for (auto& a : argv_all) if (a == k) return true; return false; }
@@ -36,6 +42,15 @@ static void usage() {
 "  block (opt-in)       --moves ...,block redraws one block's whole history given the rest (no Metropolis step):\n"
 "                        --blocks sites|bonds|c,c;c,c  --block-ref rankone|max  --block-eta X (slack above the largest\n"
 "                        block energy)  --block-dd fast|slow  --block-verify\n"
+"  --cluster-hb [--cluster-steps K --cluster-limit M --cluster-budget B --cluster-global] (requires --path-hb)\n"
+"  --path-replicas N --path-hot BETA --path-rounds N\n"
+"  --path-hb --path-cap D --path-every N --path-steps N --path-slack X\n"
+"  --subgroup-hb --subgroup-cap D --subgroup-every N --subgroup-single\n"
+"  --supported-worm --bridge LENGTH --bridge-budget N --composite --weighted-refresh --euler-tour\n"
+"  --mix-every N --pt-file FILE --pt-steps N --pt-every N --state-series FILE --initial-word FILE\n"
+"  --root_hb --block_root_hb --root_average  optional closed-word conditional kernels\n"
+"  --root-spectators     average or block-update a word-dependent spectator set\n"
+"  --root-budget N --root-width N --root-every N --root-series FILE\n"
 "  --check N             every N steps, recompute the weight from scratch and compare (debug)\n"
 "  --series FILE         (tests) write q and every estimator at each measurement, and the CPU time of the run\n"
 "  --qhist L             histogram of q at closed visits (tests)\n"
@@ -58,6 +73,17 @@ int main(int argc, char** argv) {
     Sampler S(m, beta, seed);
     { std::string kk = arg("--kernel", "dds"); if (kk != "dds" && kk != "opitz" && kk != "gbh") die("--kernel dds|opitz|gbh");
       S.use_dds = kk == "dds"; S.use_opitz = kk != "gbh"; } S.full_rebuild();
+    if (has("--initial-word")) {
+        std::ifstream input(arg("--initial-word",""));
+        if (!input) die("cannot open initial word");
+        int t;
+        while (input>>std::ws && !input.eof()) {
+            if (!(input>>t) || t<0 || t>=(int)m.labels.size()) die("invalid initial label");
+            S.word.push_back(t);
+        }
+        Mixing::rebuild(S);
+        if (!S.closed) die("initial word is open");
+    }
     // moves
     std::string ml = arg("--moves", "basis,basislab,swap,pair,sep,reroot,sub,worm");
     MoveSet& mv = S.mv; mv = MoveSet{false, false, false, false, false, false, false, false, false, false, false, false, false};
@@ -73,8 +99,8 @@ int main(int argc, char** argv) {
     S.mu = auto_mu ? 1.0 : argd("--mu", 1.0); S.lmu = std::log(S.mu);
     { double kap = arg("--worm-kappa", "auto") == "auto" ? 1.0 / std::max(1, m.nc) : argd("--worm-kappa", 1.0);
       if (!(kap > 0 && kap <= 1)) die("--worm-kappa must lie in (0, 1]"); S.lkap = std::log(kap); S.refresh_kernel(); }
-    if (mv.sub) m.make_templates((int)argd("--tmax", 4), S.templ, S.tinv);
-    if (mv.refresh) {
+    if (mv.sub || has("--composite")) m.make_templates((int)argd("--tmax", 4), S.templ, S.tinv);
+    if (mv.refresh || has("--weighted-refresh")) {
         S.make_groups(arg("--groups", "templates"), (int)argd("--tmax", 4));
         std::string dk = arg("--draw", arg("--groups", "templates") == "relations" ? "exact" : "reject");
         if (dk != "exact" && dk != "reject") die("--draw exact|reject");
@@ -94,6 +120,61 @@ int main(int argc, char** argv) {
         printf("# block: %zu blocks, reference=%s eta=%g\n", BU.blocks.size(), br.c_str(), BU.eta);
     }
     S.make_menu();
+    S.supported_worm=has("--supported-worm");
+    if (S.supported_worm && !mv.worm) die("--supported-worm requires worm in --moves");
+    Mixing mix(S);
+    mix.width=(int)argd("--bridge",0);
+    mix.budget=(int)argd("--bridge-budget",4096);
+    mix.weighted=has("--weighted-refresh");
+    mix.composite=has("--composite");
+    mix.euler=has("--euler-tour");
+    int every=(int)argd("--mix-every",1), pt_every=(int)argd("--pt-every",1);
+    int pt_steps=(int)argd("--pt-steps",40);
+    if (every<1 || pt_every<1 || pt_steps<1 || mix.width<0 || mix.width>64 || mix.budget<1)
+        die("invalid mixing parameters");
+    Ladder ladder(S);
+    if (has("--pt-file")) ladder.load(arg("--pt-file",""),seed);
+    std::unique_ptr<SubgroupHB> subgroup;
+    int sg_every=(int)argd("--subgroup-every",1);
+    if (has("--subgroup-hb")) {
+        if (sg_every<1 || !(beta>0) || !std::isfinite(beta)) die("invalid subgroup parameters");
+        subgroup.reset(new SubgroupHB(S,(int)argd("--subgroup-cap",16),!has("--subgroup-single")));
+    }
+    std::unique_ptr<Trajectory> traj;
+    int path_every=(int)argd("--path-every",1), path_steps=(int)argd("--path-steps",1);
+    if(has("--path-hb")) {
+        if(path_every<1 || path_steps<1) die("invalid path schedule");
+        traj.reset(new Trajectory(S,(int)argd("--path-cap",16),argd("--path-slack",1)));
+    }
+    std::unique_ptr<PathLadder> path_ladder;
+    int path_rounds=(int)argd("--path-rounds",1);
+    if(has("--path-replicas")) {
+        if(!traj || path_rounds<1 || has("--pt-file")) die("use --path-hb and only one ladder");
+        path_ladder.reset(new PathLadder(*traj,(int)argd("--path-replicas",2),
+            argd("--path-hot",beta/4),(int)argd("--path-cap",16),seed));
+    }
+    std::unique_ptr<SpaceTime> cluster;
+    int cluster_steps=(int)argd("--cluster-steps",1);
+    if(has("--cluster-hb")) {
+        if(!traj || path_ladder || cluster_steps<1) die("cluster requires --path-hb without a path ladder");
+        cluster.reset(new SpaceTime(*traj,has("--cluster-global"),(int)argd("--cluster-limit",128),
+                                   (int)argd("--cluster-budget",50000)));
+    }
+    auto extras=[&](long sw) {
+        if(traj && sw%path_every==0) {
+            if(path_ladder) path_ladder->step(path_steps,path_rounds);
+            else if(cluster) cluster->run(path_steps,cluster_steps);
+            else traj->run(path_steps);
+        }
+        if (subgroup && sw%sg_every==0) subgroup->run();
+        if (sw%every==0) mix.step();
+        if (!ladder.owned.empty() && sw%pt_every==0) ladder.step(pt_steps);
+    };
+    std::ofstream states;
+    if (has("--state-series")) {
+        states.open(arg("--state-series",""));
+        if (!states) die("cannot open state series");
+    }
     long obs_bad = 0; long bad = m.selftest(S.rng, 500, &obs_bad);
     printf("# upmr: comps=%d labels=%zu diag_strings=%zu templates=%zu observables=%zu hermitian_failures=%ld unreachable_obs_terms=%ld\n",
            m.nc, m.labels.size(), m.diag.size(), S.templ.size(), m.obs.size(), bad, obs_bad);
@@ -109,6 +190,31 @@ int main(int argc, char** argv) {
     for (auto& a : args_all("--fidsus")) Mz.fid.push_back(Mz.find_obs(a));
     Mz.setup(); Mz.allow_reuse = !has("--no-state-reuse");   // (debug) measurements rebuild their own kernel states
     int NV = Mz.size();
+    bool global=has("--root_hb"), block=has("--block_root_hb"), average=has("--root_average");
+    int period=(int)argd("--root-every",1);
+    if(period<1) die("invalid root period");
+    std::unique_ptr<Roots> roots_engine;
+    if(global || block || average)
+        roots_engine.reset(new Roots(S,Mz,(int)argd("--root-budget",50000),(int)argd("--root-width",4)));
+    bool spectator=has("--root-spectators");
+    if(roots_engine) {
+        roots_engine->spectators=spectator;
+        roots_engine->estimator_rng.seed(seed^0x524f4f54554cULL);
+        if(average && Mz.i_corr0!=NV) roots_engine->prepare();
+    }
+    auto update_roots=[&](long sweep) {
+        if(!S.closed || sweep%period) return;
+        if(global) roots_engine->run(false);
+        if(block) roots_engine->run(true);
+    };
+    std::ofstream series;
+    if(has("--root-series")) {
+        series.open(arg("--root-series",""));
+        if(!series) die("cannot open series");
+        series << "sweep";
+        for(auto& name:Mz.names) series << " " << name;
+        series << "\n" << std::setprecision(15);
+    }
 
     // ---------------------------------------------------------------- exact enumeration (tests)
     if (has("--enumerate")) {
@@ -173,6 +279,8 @@ int main(int argc, char** argv) {
             bool c0 = S.closed; do_step();
             if (auto_mu && mv.worm) { nclosed_w += S.closed; nst_w++; ntr_w += S.closed != c0; }
         }
+        if(global || block) update_roots(sw+1);
+        extras(sw+1);
         S.refresh_kernel();
         if (auto_mu && mv.worm && (sw + 1) % win == 0 && sw < therm * 4 / 5 && nst_w > 0) {
             double f = (double)nclosed_w / nst_w;
@@ -199,23 +307,41 @@ int main(int argc, char** argv) {
         std::vector<double> sum(NX, 0.0); long cnt = 0;
         for (long sw = 0; sw < per; sw++) {
             for (long k = nsteps; k > 0; k--) do_step();
+            if(global || block) update_roots(nsweep+1);
+            extras(nsweep+1);
             S.refresh_kernel(); nsweep++;
             // Use the same one-based sweep index for both schedules, across bins.
             if (!S.closed || nsweep % mevery) continue;
+            if (states.is_open()) {
+                states << nsweep << " " << S.q();
+                for (int x:S.root) states << " " << x;
+                states << "\n";
+            }
             bool full = (nsweep % cevery) == 0;
             std::vector<std::pair<int, int>> sc, ss; std::vector<int> sf;
             if (!full) { sc.swap(Mz.corr); ss.swap(Mz.sus); sf.swap(Mz.fid); }
-            Mz.measure(v);
+            if(!average || !roots_engine->run(spectator,&v)) Mz.measure(v);
+            if(series.is_open()) {
+                series << nsweep;
+                for(int j=0;j<NV;j++) series << " " << (full || j<Mz.i_corr0?v[j]:NAN);
+                series << "\n";
+            }
             if (!full) { sc.swap(Mz.corr); ss.swap(Mz.sus); sf.swap(Mz.fid); }
             for (int i = 0; i < NV; i++) if (full || i < Mz.i_corr0) sum[i] += v[i];
             if (full) sum[IC] += v[Mz.i_sign];
             cnt++; nclosed_tot++;
             if (qh > 0 && S.q() < qh) qhist[S.q()] += 1;
-            Eser.push_back(v[Mz.i_E] / v[Mz.i_sign]);
+            if(v[Mz.i_sign]!=0) Eser.push_back(v[Mz.i_E] / v[Mz.i_sign]);
             if (!series_fn.empty()) { ser.push_back(S.q()); ser.insert(ser.end(), v.begin(), v.begin() + NV); }
         }
         bins.push_back(sum); bcnt.push_back(cnt);
     }
+    if (traj) traj->report();
+    if (cluster) cluster->report();
+    if (path_ladder) path_ladder->report();
+    if (subgroup) subgroup->report();
+    mix.report(); ladder.report();
+    if(roots_engine) roots_engine->report();
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     double cpus = double(std::clock() - c0) / CLOCKS_PER_SEC;
     if (!series_fn.empty()) {

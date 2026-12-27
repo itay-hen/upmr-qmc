@@ -1,5 +1,13 @@
 # upmr — general UPMR quantum Monte Carlo
 
+See [space-time cluster heat bath](cluster/README.md) for automatic exchange discovery, detailed balance, controls and convergence data.
+
+See [trajectory heat bath](trajectory/README.md) for automatic continuous-time block updates and the optional temperature ladder.
+
+See [subgroup heat bath](subgroup/README.md) for automatic displacement-group discovery, the conditional sampler, proofs and benchmarks.
+
+See [diamond experiments](diamond/README.md) for optional supported worms, bridges, composite updates, weighted refresh, Euler tours and replica exchange.
+
 `upmr` is a generalization of the spin-1/2 PMR-QMC code (`fidsus_pmrqmc`: Barash, Babakhani, Hen 2023, with the
 fidelity-susceptibility extensions) to the general closed-walk framework of *QMC of everything* (manuscript v30; code tag `v30-code`).
 It works for any Hamiltonian built from fermion modes, spins/qudits of any dimension and bosons, with complex
@@ -260,6 +268,10 @@ difference, samples the block from a product of small transfer matrices, and del
     --block-dd fast|slow           null counts from the Taylor state (default) or from full divided differences (reference path)
     --block-verify --block-profile debug check of the exterior skeleton; stage timings
 
+A block heat bath that restores event times instead (`--path-hb`, below) decorrelates equally fast per draw and is
+cheaper: on a triangular-lattice test with 9 to 36 spins it was four to six times more efficient than this update, so
+prefer `--path-hb` where both apply.
+
 The update is valid for closed walks (it does nothing on an open worm configuration). On its own it need not be
 ergodic: it never changes the exterior of the chosen block, and with pair blocks on the XX ring it stays in one
 sector. Use it together with the ordinary moves unless connectivity is known. With `block` absent from `--moves` the
@@ -269,3 +281,7 @@ Tests: `tests/block_gate1.py`, `tests/block_gate1b.py` (finite checks of the cou
 balance, planted bugs, the exterior-only oracle; independent of the C++ code) and `tests/block_kernel.py` (the
 implemented kernel against the exact transition row; build the driver first with
 `c++ -O2 -std=c++17 -o tests/block_kernel tests/block_kernel.cpp`).
+
+## Optional conditional roots
+
+See [roots/README.md](roots/README.md) for the independent --root_hb, --block_root_hb and --root_average switches, cost limits, spectator discovery, validation and benchmarks. All default to off.
