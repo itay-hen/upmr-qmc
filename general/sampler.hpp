@@ -407,8 +407,8 @@ struct Sampler {
             int j = Ri(qq + 2), k = Ri(qq + 1); if (k >= j) k++; else std::swap(j, k);
             int c = Ri(M); word2.clear(); word2.reserve(qq + 2);
             word2.insert(word2.end(), word.begin(), word.begin() + j); word2.push_back(c);
-            word2.insert(word2.end(), word.begin() + j, word.begin() + k - 1); word2.push_back(m.labels[c].inv);
-            word2.insert(word2.end(), word.begin() + k - 1, word.end());
+            word2.insert(word2.end(), word.begin() + j, word.begin() + (k - 1)); word2.push_back(m.labels[c].inv);
+            word2.insert(word2.end(), word.begin() + (k - 1), word.end());
             propose_window(j, k - 1, k + 1, std::log(pdel / (1 - pdel) * M), MV_SEP_INS);
         } else {
             if (qq < 2) { att[MV_SEP_DEL]++; return; }

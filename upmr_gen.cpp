@@ -317,8 +317,8 @@ struct Sampler {
             int j = Ri(q + 2), k = Ri(q + 1); if (k >= j) k++; else std::swap(j, k);   // j < k uniform
             int c = Ri(M); vector<int> w2; w2.reserve(q + 2);
             w2.insert(w2.end(), word.begin(), word.begin() + j); w2.push_back(c);
-            w2.insert(w2.end(), word.begin() + j, word.begin() + k - 1); w2.push_back(m.labels[c].inv);
-            w2.insert(w2.end(), word.begin() + k - 1, word.end());
+            w2.insert(w2.end(), word.begin() + j, word.begin() + (k - 1)); w2.push_back(m.labels[c].inv);
+            w2.insert(w2.end(), word.begin() + (k - 1), word.end());
             metro(root, w2, std::log(pdel / (1 - pdel) * M), "sep_ins");
         } else {
             if (q < 2) { stats["sep_del"].first++; return; }
