@@ -245,3 +245,27 @@ differences, CC BY 4.0, with small additions), `edd.h` (balanced Opitz kernel, u
 ## License
 
 MIT (see `../LICENSE`), except `divdiff.hpp`, which is CC BY 4.0 (see its header).
+
+## Block-history update (opt-in)
+
+`--moves ...,block` adds a Gibbs update that redraws the root value and the complete history of one block of
+components while the history of all other components is held fixed (`block.hpp`). The expansion order changes freely
+and there is no Metropolis step. No imaginary times are drawn: the update inserts an integer number of null steps at
+the occurrences of the walk, which gives every block history on the retained list of exterior states the same divided
+difference, samples the block from a product of small transfer matrices, and deletes the null steps again.
+
+    --blocks sites|bonds|c,c;c,c   one block per component (default), per pair of components moved by one label, or an explicit list
+    --block-ref rankone|max        reference energy: rank-one slot transfer for two-state blocks (default), or largest block energy + eta
+    --block-eta X                  slack above the largest block energy (used by `max`, and by `rankone` where it does not apply)
+    --block-dd fast|slow           null counts from the Taylor state (default) or from full divided differences (reference path)
+    --block-verify --block-profile debug check of the exterior skeleton; stage timings
+
+The update is valid for closed walks (it does nothing on an open worm configuration). On its own it need not be
+ergodic: it never changes the exterior of the chosen block, and with pair blocks on the XX ring it stays in one
+sector. Use it together with the ordinary moves unless connectivity is known. With `block` absent from `--moves` the
+random stream and all results are unchanged.
+
+Tests: `tests/block_gate1.py`, `tests/block_gate1b.py` (finite checks of the count laws, the one-spin kernel, detailed
+balance, planted bugs, the exterior-only oracle; independent of the C++ code) and `tests/block_kernel.py` (the
+implemented kernel against the exact transition row; build the driver first with
+`c++ -O2 -std=c++17 -o tests/block_kernel tests/block_kernel.cpp`).

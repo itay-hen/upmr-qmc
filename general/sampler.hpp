@@ -14,13 +14,13 @@
 #include <set>
 
 enum MoveId { MV_BASIS, MV_BASISLAB, MV_SWAP, MV_PAIR_INS, MV_PAIR_DEL, MV_SEP_INS, MV_SEP_DEL, MV_SUB, MV_REROOT, MV_REROOT_HB,
-              MV_REV, MV_EXCH_EQ, MV_EXCH_OPP, MV_WORM_APP, MV_WORM_RET, MV_ROT_ADV, MV_ROT_RET, MV_REFRESH, MV_N };
+              MV_REV, MV_EXCH_EQ, MV_EXCH_OPP, MV_WORM_APP, MV_WORM_RET, MV_ROT_ADV, MV_ROT_RET, MV_REFRESH, MV_BLOCK, MV_N };
 static const char* MOVE_NAMES[MV_N] = {"basis", "basis_lab", "swap", "pair_ins", "pair_del", "sep_ins", "sep_del", "subcycle",
-    "reroot", "reroot_hb", "reversal", "exch_eq", "exch_opp", "worm_app", "worm_ret", "rot_adv", "rot_ret", "refresh"};
+    "reroot", "reroot_hb", "reversal", "exch_eq", "exch_opp", "worm_app", "worm_ret", "rot_adv", "rot_ret", "refresh", "block"};
 
 struct MoveSet {
     bool basis = true, basislab = true, swap = true, pair = true, sep = true, sub = false, reroot = true, reroot_hb = false,
-         rev = false, exch = false, worm = false, rot = false, refresh = false;
+         rev = false, exch = false, worm = false, rot = false, refresh = false, block = false;
 };
 
 static inline double logG_of(divdiff* D) { int n = D->CurrentLength - 1; return D->divdiffs[n].logabs() - std::lgamma(n + 1.0); }
@@ -755,7 +755,7 @@ struct Sampler {
         double lg2 = kprop(En, En2, En2);
         finish(root, lg2, logq_r - logq_f, MV_REFRESH, false);
     }
-    std::vector<int> menu;
+    std::vector<int> menu; std::function<void()> block_hook;   // block-history update (block.hpp), opt-in
     void make_menu() {
         menu.clear();
         if (mv.basis && !m.canonical && m.cons.empty()) menu.push_back(0);   // single-component moves break most constraints
@@ -771,6 +771,7 @@ struct Sampler {
         if (mv.worm) { menu.push_back(10); menu.push_back(10); }
         if (mv.rot) menu.push_back(11);
         if (mv.refresh && !groups.empty()) menu.push_back(12);
+        if (mv.block && block_hook) menu.push_back(13);
         if (menu.empty()) die("no moves enabled");
     }
     void step() {
@@ -781,7 +782,7 @@ struct Sampler {
         switch (x) {
             case 0: basis_comp(); break; case 1: basis_label(); break; case 2: swap_move(); break; case 3: pair_move(); break;
             case 4: sep_pair_move(); break; case 5: subcycle_move(); break; case 6: reroot_move(); break; case 7: reroot_hb_move(); break;
-            case 8: reversal_move(); break; case 9: exchange_move(); break; case 10: worm_move(); break; case 12: refresh_move(); break;
+            case 8: reversal_move(); break; case 9: exchange_move(); break; case 10: worm_move(); break; case 12: refresh_move(); break; case 13: block_hook(); break;
         }
     }
     // consistency check: recompute everything from scratch and compare with the incremental bookkeeping

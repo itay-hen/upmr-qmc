@@ -7,6 +7,7 @@
 // See README.md for the input format, moves, observables and the test suite.
 
 #include "measure.hpp"
+#include "block.hpp"
 
 #include <set>
 
@@ -32,7 +33,11 @@ static void usage() {
 "  --chi A:B             int_0^beta C_AB(tau) dtau;    --fidsus A   fidelity susceptibility for H = H0 + lambda A\n"
 "  --kernel dds|opitz|gbh weight evaluation: node-addition Taylor state updated per move (default), full\n"
 "                        double-precision Opitz kernel per proposal, or incremental Gupta-Barash-Hen\n"
+"  block (opt-in)       --moves ...,block redraws one block's whole history given the rest (no Metropolis step):\n"
+"                        --blocks sites|bonds|c,c;c,c  --block-ref rankone|max  --block-eta X (slack above the largest\n"
+"                        block energy)  --block-dd fast|slow  --block-verify\n"
 "  --check N             every N steps, recompute the weight from scratch and compare (debug)\n"
+"  --series FILE         (tests) write q and every estimator at each measurement, and the CPU time of the run\n"
 "  --qhist L             histogram of q at closed visits (tests)\n"
 "  --enumerate L         exact sums over all closed configurations with q <= L (tests; tiny systems only)\n");
 }
@@ -61,7 +66,7 @@ int main(int argc, char** argv) {
         if (x == "basis") mv.basis = true; else if (x == "basislab") mv.basislab = true; else if (x == "swap") mv.swap = true;
         else if (x == "pair") mv.pair = true; else if (x == "sep") mv.sep = true; else if (x == "sub") mv.sub = true;
         else if (x == "reroot") mv.reroot = true; else if (x == "reroot_hb") mv.reroot_hb = true; else if (x == "reversal") mv.rev = true;
-        else if (x == "exchange") mv.exch = true; else if (x == "worm") mv.worm = true; else if (x == "rotate") mv.rot = true; else if (x == "refresh") mv.refresh = true;
+        else if (x == "exchange") mv.exch = true; else if (x == "worm") mv.worm = true; else if (x == "rotate") mv.rot = true; else if (x == "refresh") mv.refresh = true; else if (x == "block") mv.block = true;
         else die("unknown move " + x);
     }
     bool auto_mu = arg("--mu", "auto") == "auto";
@@ -78,6 +83,15 @@ int main(int argc, char** argv) {
         S.refresh_mode = im == "confluent"; size_t mx = 0; for (auto& g : S.groups) mx = std::max(mx, g.size());
         printf("# refresh: %zu groups (largest %zu labels), interleave=%s\n", S.groups.size(), mx, im.c_str());
         if (dk == "exact") printf("# refresh: exact parity draw in %ld of %zu groups\n", (long)std::count(S.gexact.begin(), S.gexact.end(), 1), S.groups.size());
+    }
+    BlockUpdate BU(S);
+    if (mv.block) {
+        BU.make_blocks(arg("--blocks", "sites")); BU.eta = argd("--block-eta", 0.0);
+        std::string br = arg("--block-ref", "rankone"); if (br != "rankone" && br != "max") die("--block-ref rankone|max");
+        BU.rankone = br == "rankone"; BU.fast_dd = arg("--block-dd", "fast") != "slow"; BU.verify = has("--block-verify"); BU.profile = has("--block-profile");
+        if (!(BU.eta >= 0)) die("--block-eta must be nonnegative");
+        S.block_hook = [&BU]() { BU.move(); };
+        printf("# block: %zu blocks, reference=%s eta=%g\n", BU.blocks.size(), br.c_str(), BU.eta);
     }
     S.make_menu();
     long obs_bad = 0; long bad = m.selftest(S.rng, 500, &obs_bad);
@@ -179,6 +193,7 @@ int main(int argc, char** argv) {
     std::vector<std::vector<double>> bins; std::vector<long> bcnt; std::vector<double> v;
     std::vector<double> qhist(qh > 0 ? qh : 0, 0.0); long nclosed_tot = 0, nsweep = 0;
     std::vector<double> Eser;
+    const std::string series_fn = arg("--series", ""); std::vector<double> ser;   // (tests) q and every estimator at each measurement
     auto t0 = std::chrono::steady_clock::now(); std::clock_t c0 = std::clock();
     for (int b = 0; b < nbins; b++) {
         std::vector<double> sum(NX, 0.0); long cnt = 0;
@@ -197,11 +212,18 @@ int main(int argc, char** argv) {
             cnt++; nclosed_tot++;
             if (qh > 0 && S.q() < qh) qhist[S.q()] += 1;
             Eser.push_back(v[Mz.i_E] / v[Mz.i_sign]);
+            if (!series_fn.empty()) { ser.push_back(S.q()); ser.insert(ser.end(), v.begin(), v.begin() + NV); }
         }
         bins.push_back(sum); bcnt.push_back(cnt);
     }
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     double cpus = double(std::clock() - c0) / CLOCKS_PER_SEC;
+    if (!series_fn.empty()) {
+        FILE* f = fopen(series_fn.c_str(), "w"); if (!f) die("cannot write --series file");
+        fprintf(f, "# cpu_s %.6f\n# q", cpus); for (int i = 0; i < NV; i++) fprintf(f, " %s", Mz.names[i].c_str()); fprintf(f, "\n");
+        for (size_t i = 0; i < ser.size(); i += NV + 1) { for (int j = 0; j <= NV; j++) fprintf(f, j ? " %.10g" : "%.0f", ser[i + j]); fprintf(f, "\n"); }
+        fclose(f);
+    }
     // ---- jackknife over bins (ratio estimators <s X>/<s>)
     int Bn = bins.size(); long ntot = 0; for (long c : bcnt) ntot += c;
     if (Bn < 2 || ntot == 0) die("need at least two bins with closed visits");
@@ -255,6 +277,7 @@ int main(int argc, char** argv) {
     if (check_every) printf("# check: %ld comparisons, max deviation %.3g\n", nchecks, check_max);
     if (mv.refresh) printf("# refresh: count draws that hit the 2000-try cap: %ld\n", S.refresh_fail);
     for (int i = 0; i < MV_N; i++) if (S.att[i]) printf("#  acc %-10s %ld/%ld = %.4f\n", MOVE_NAMES[i], S.acc[i], S.att[i], (double)S.acc[i] / S.att[i]);
+    BU.print_stats();
     if (qh > 0) { double t = 0; for (double x : qhist) t += x; for (int k = 0; k < qh; k++) printf("QHIST %d %.0f %.8f\n", k, qhist[k], qhist[k] / std::max(1.0, (double)nclosed_tot)); }
     return 0;
 }
