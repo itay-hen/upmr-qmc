@@ -4,3 +4,8 @@ upmr: upmr.cpp block.hpp cluster.hpp trajectory.hpp subgroup.hpp mixing.hpp root
 	$(CXX) $(CXXFLAGS) -o upmr upmr.cpp
 clean:
 	rm -f upmr
+
+.PHONY: test-v37
+test-v37: upmr
+	python3 tests/v37_ed.py
+	python3 tests/closed_ed.py

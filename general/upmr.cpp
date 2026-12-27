@@ -1,6 +1,6 @@
-// upmr.cpp -- general UPMR quantum Monte Carlo (QMCofEverything v25) for arbitrary Hamiltonians of fermions,
+// upmr.cpp -- general UPMR quantum Monte Carlo (QMCofEverything v37) for arbitrary Hamiltonians of fermions,
 // spins/qudits and bosons. Generalizes the spin-1/2 PMR-QMC code (Barash, Babakhani, Hen 2023; fidelity
-// susceptibility extensions) to mixed-moduli displacement labels, and implements every update of v25.
+// susceptibility extensions) to mixed-moduli displacement labels, and implements the v37 move families.
 //
 // Build:  make            (or: g++ -O3 -march=native -std=c++17 -o upmr upmr.cpp)
 // Run:    ./upmr --spec model.spec --beta 2 [options]      or      ./upmr --pauli H.txt --beta 2 [--pobs O=O.txt]
@@ -30,7 +30,8 @@ static void usage() {
 "  --pobs NAME=FILE      observable in Pauli format (repeatable; with --pauli)\n"
 "  --sweeps N --therm N --bins N --seed N --steps N --measure-every N --corr-every N\n"
 "  --moves LIST          comma list from: basis,basislab,swap,pair,sep,sub,reroot,reroot_hb,reversal,exchange,worm,rotate,refresh\n"
-"                        (default basis,basislab,swap,pair,sep,reroot,sub,worm); 'all' enables every move\n"
+"                        (default basis,basislab,swap,pair,sep,reroot,sub,worm); 'all' selects word moves\n"
+"                        'v37' adds block, timed, exchange clusters, bridge, split/join, composite and Euler\n"
 "  --groups labels|templates|all|relations --interleave uniform|confluent   relation-group refresh options\n"
 "  --draw exact|reject   refresh counts: exact parity draw where possible (default for relations) or rejection\n"
 "  --tmax 3|4            relation templates for subcycle replacement; --mu X worm multiplier (default: tuned)\n"
@@ -46,7 +47,7 @@ static void usage() {
 "  --path-replicas N --path-hot BETA --path-rounds N\n"
 "  --path-hb --path-cap D --path-every N --path-steps N --path-slack X\n"
 "  --subgroup-hb --subgroup-cap D --subgroup-every N --subgroup-single\n"
-"  --supported-worm --bridge LENGTH --bridge-budget N --composite --weighted-refresh --euler-tour\n"
+"  --supported-worm --split-join --bridge LENGTH --bridge-budget N --composite --weighted-refresh --euler-tour\n"
 "  --mix-every N --pt-file FILE --pt-steps N --pt-every N --state-series FILE --initial-word FILE\n"
 "  --root_hb --block_root_hb --root_average  optional closed-word conditional kernels\n"
 "  --root-spectators     average or block-update a word-dependent spectator set\n"
@@ -86,9 +87,28 @@ int main(int argc, char** argv) {
     }
     // moves
     std::string ml = arg("--moves", "basis,basislab,swap,pair,sep,reroot,sub,worm");
-    MoveSet& mv = S.mv; mv = MoveSet{false, false, false, false, false, false, false, false, false, false, false, false, false};
+    const bool v37 = ml == "v37";
+    bool site_ok=true, lift_ok=false, cluster_ok=false;
+    if (v37) {
+        int cap=int(argd("--path-cap",16));
+        for(auto& c:m.comps) if(c.nval()>64) site_ok=false;
+        for(const auto& label:m.labels) {
+            int dim=1;
+            for(auto edge:label.disp) {
+                int i=edge.first;
+                if(dim<=cap) dim*=m.comps[i].nval();
+                for(int j=0;j<m.nc;j++)
+                    if(i!=j && m.comps[j].kind==m.comps[i].kind &&
+                       m.comps[i].nval()==m.comps[j].nval()) cluster_ok=true;
+            }
+            if(dim<=cap) lift_ok=true;
+        }
+        ml=site_ok?"all,block":"all";
+        if(m.labels.empty()) ml=site_ok?"basis,block":"basis";
+    }
+    MoveSet& mv = S.mv; mv = MoveSet::none();
     for (auto& x : split(ml, ',')) {
-        if (x == "all") { mv = MoveSet{true, true, true, true, true, true, true, true, true, true, true, true, true}; continue; }
+        if (x == "all") { mv = MoveSet::words(); continue; }
         if (x == "basis") mv.basis = true; else if (x == "basislab") mv.basislab = true; else if (x == "swap") mv.swap = true;
         else if (x == "pair") mv.pair = true; else if (x == "sep") mv.sep = true; else if (x == "sub") mv.sub = true;
         else if (x == "reroot") mv.reroot = true; else if (x == "reroot_hb") mv.reroot_hb = true; else if (x == "reversal") mv.rev = true;
@@ -99,7 +119,7 @@ int main(int argc, char** argv) {
     S.mu = auto_mu ? 1.0 : argd("--mu", 1.0); S.lmu = std::log(S.mu);
     { double kap = arg("--worm-kappa", "auto") == "auto" ? 1.0 / std::max(1, m.nc) : argd("--worm-kappa", 1.0);
       if (!(kap > 0 && kap <= 1)) die("--worm-kappa must lie in (0, 1]"); S.lkap = std::log(kap); S.refresh_kernel(); }
-    if (mv.sub || has("--composite")) m.make_templates((int)argd("--tmax", 4), S.templ, S.tinv);
+    if (mv.sub || v37 || has("--composite")) m.make_templates((int)argd("--tmax", 4), S.templ, S.tinv);
     if (mv.refresh || has("--weighted-refresh")) {
         S.make_groups(arg("--groups", "templates"), (int)argd("--tmax", 4));
         std::string dk = arg("--draw", arg("--groups", "templates") == "relations" ? "exact" : "reject");
@@ -119,15 +139,16 @@ int main(int argc, char** argv) {
         S.block_hook = [&BU]() { BU.move(); };
         printf("# block: %zu blocks, reference=%s eta=%g\n", BU.blocks.size(), br.c_str(), BU.eta);
     }
-    S.make_menu();
+    S.make_menu(); S.report_menu();
     S.supported_worm=has("--supported-worm");
     if (S.supported_worm && !mv.worm) die("--supported-worm requires worm in --moves");
     Mixing mix(S);
-    mix.width=(int)argd("--bridge",0);
+    mix.width=(int)argd("--bridge",v37?2:0);
+    mix.split_join=v37 || has("--split-join");
     mix.budget=(int)argd("--bridge-budget",4096);
     mix.weighted=has("--weighted-refresh");
-    mix.composite=has("--composite");
-    mix.euler=has("--euler-tour");
+    mix.composite=v37 || has("--composite");
+    mix.euler=v37 || has("--euler-tour");
     int every=(int)argd("--mix-every",1), pt_every=(int)argd("--pt-every",1);
     int pt_steps=(int)argd("--pt-steps",40);
     if (every<1 || pt_every<1 || pt_steps<1 || mix.width<0 || mix.width>64 || mix.budget<1)
@@ -142,7 +163,7 @@ int main(int argc, char** argv) {
     }
     std::unique_ptr<Trajectory> traj;
     int path_every=(int)argd("--path-every",1), path_steps=(int)argd("--path-steps",1);
-    if(has("--path-hb")) {
+    if((v37 && lift_ok) || has("--path-hb")) {
         if(path_every<1 || path_steps<1) die("invalid path schedule");
         traj.reset(new Trajectory(S,(int)argd("--path-cap",16),argd("--path-slack",1)));
     }
@@ -155,11 +176,13 @@ int main(int argc, char** argv) {
     }
     std::unique_ptr<SpaceTime> cluster;
     int cluster_steps=(int)argd("--cluster-steps",1);
-    if(has("--cluster-hb")) {
+    if((v37 && traj && cluster_ok && !path_ladder) || has("--cluster-hb")) {
         if(!traj || path_ladder || cluster_steps<1) die("cluster requires --path-hb without a path ladder");
         cluster.reset(new SpaceTime(*traj,has("--cluster-global"),(int)argd("--cluster-limit",128),
                                    (int)argd("--cluster-budget",50000)));
     }
+    printf("# scheduled path=%d cluster=%d bridge=%d split_join=%d composite=%d euler=%d\n",
+           int(bool(traj)),int(bool(cluster)),mix.width,int(mix.split_join),int(mix.composite),int(mix.euler));
     auto extras=[&](long sw) {
         if(traj && sw%path_every==0) {
             if(path_ladder) path_ladder->step(path_steps,path_rounds);
@@ -271,8 +294,8 @@ int main(int argc, char** argv) {
     // with the worm, log(mu) is tuned during the first 80% of thermalization so that about half of the steps are spent
     // in the closed sector. Closed and open sojourns can each last many sweeps, so a window is evaluated only once it
     // holds at least 4 sector changes (or is mostly closed: then mu is too small). The update
-    // log mu += log(f / (1 - f)) is exact if f = 1 / (1 + mu R). A long open sojourn never lowers mu: the open-sector
-    // dynamics do not depend on mu, so a smaller mu cannot end it and would only suppress later openings.
+    // log mu += log(f / (1 - f)) is exact if f = 1 / (1 + mu R). Only open-to-open ratios cancel mu. The tuner waits
+    // for crossings to avoid estimating the occupancy from a single long excursion.
     long win = std::max(20L, therm / 400), nclosed_w = 0, nst_w = 0, ntr_w = 0, nupd = 0;
     for (long sw = 0; sw < therm; sw++) {
         for (long k = (long)S.q() + m.nc + 1; k > 0; k--) {

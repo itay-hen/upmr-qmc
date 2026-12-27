@@ -7,13 +7,13 @@ struct Mixing {
     using Vec = std::vector<int>;
     Sampler& s;
     int width=0, budget=4096;
-    bool composite=false, weighted=false, euler=false;
+    bool split_join=false, composite=false, weighted=false, euler=false;
     struct Counter {
         long attempts=0, changes=0, caps=0;
         void report(const char* name) const {
             printf("# mix %s %ld %ld %ld\n",name,attempts,changes,caps);
         }
-    } br, co, wr, eu;
+    } br, co, wr, eu, sj;
     explicit Mixing(Sampler& a):s(a) {}
 
     static double score(Sampler& a,const Vec& r,const Vec& w) {
@@ -181,14 +181,61 @@ struct Mixing {
         }
         replace(w,eu);
     }
+    // Appendix B. The split window and its inverse join have the
+    // same number of positions. Retain the marked intermediate label.
+    void triangle() {
+        ++sj.attempts;
+        const int q=s.q();
+        const bool split=s.U()<0.5;
+        if(q<(split?2:3)) return;
+        const int j=s.Ri(split?q:q-1);
+        const auto& m=s.m;
+        auto compose=[&](int a,int b) {
+            auto it=m.lab_of.find(m.dadd(m.labels[a].disp,m.labels[b].disp));
+            return it==m.lab_of.end() ? -1 : it->second;
+        };
+        int t=split?s.word[j]:compose(s.word[j],s.word[j+1]);
+        if(t<0) return;
+        const int* z=s.st(j);
+        struct Pair {int a,b; double mass;};
+        std::vector<Pair> pairs;
+        double sum=0;
+        for(int a=0;a<int(m.labels.size());++a) {
+            int b=compose(m.labels[a].inv,t);
+            if(b<0) continue;
+            Vec mid(z,z+s.nc);
+            m.apply(a,mid.data());
+            if(!m.in_domain(mid.data())) continue;
+            double mass=std::abs(m.amp(a,z))*std::abs(m.amp(b,mid.data()));
+            if(!std::isfinite(sum+mass)) die("nonfinite split proposal mass");
+            if(mass>0) { pairs.push_back({a,b,mass}); sum+=mass; }
+        }
+        if(pairs.empty()) return;
+        Vec w=s.word;
+        if(split) {
+            double u=s.U()*sum;
+            auto e=pairs.back();
+            for(auto p:pairs) if((u-=p.mass)<0) { e=p; break; }
+            w[j]=e.a; w.insert(w.begin()+j+1,e.b);
+            accept(w,std::log(sum)-std::log(e.mass),sj);
+        } else {
+            for(auto p:pairs) if(p.a==w[j] && p.b==w[j+1]) {
+                w[j]=t; w.erase(w.begin()+j+1);
+                accept(w,std::log(p.mass)-std::log(sum),sj);
+                return;
+            }
+        }
+    }
     void step() {
         if (!s.closed) return;
+        if (split_join) triangle();
         if (width) bridge();
         if (composite) twice();
         if (weighted) refresh();
         if (euler) tour();
     }
     void report() const {
+        if (split_join) sj.report("split_join");
         if (width) br.report("bridge");
         if (composite) co.report("composite");
         if (weighted) wr.report("weighted");

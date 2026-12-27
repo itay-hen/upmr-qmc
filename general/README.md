@@ -9,9 +9,9 @@ See [subgroup heat bath](subgroup/README.md) for automatic displacement-group di
 See [diamond experiments](diamond/README.md) for optional supported worms, bridges, composite updates, weighted refresh, Euler tours and replica exchange.
 
 `upmr` is a generalization of the spin-1/2 PMR-QMC code (`fidsus_pmrqmc`: Barash, Babakhani, Hen 2023, with the
-fidelity-susceptibility extensions) to the general closed-walk framework of *QMC of everything* (manuscript v30; code tag `v30-code`).
+fidelity-susceptibility extensions) to the general closed-walk framework of *QMC of everything* (v37).
 It works for any Hamiltonian built from fermion modes, spins/qudits of any dimension and bosons, with complex
-coefficients, and implements every update of v30.
+coefficients, and provides the v37 update families.
 
 | | spin-1/2 code | `upmr` |
 |---|---|---|
@@ -56,9 +56,9 @@ The observables `Hdiag` and `Hoff` (diagonal and off-diagonal parts of H) are al
 
 ## Moves
 
-`--moves` takes a comma list (default `basis,basislab,swap,pair,sep,reroot,sub,worm`; `all` = everything):
+`--moves` takes a comma list (default `basis,basislab,swap,pair,sep,reroot,sub,worm`; `all` = word menu, `v37` = full preset):
 
-| name | v30 update | spin-1/2 code |
+| name | v37 update | spin-1/2 code |
 |---|---|---|
 | `basis` | basis-state modification (one component ±1) | spin flip |
 | `basislab` | root shifted by a label displacement | — |
@@ -74,16 +74,16 @@ The observables `Hdiag` and `Hoff` (diagonal and off-diagonal parts of H) are al
 | `rotate` | open-word rotation | — |
 | `refresh` | relation-group refresh (see below) | — |
 
-The worm (with basis moves) guarantees irreducibility; relation templates speed up mixing along short relations.
+With supported head proposals, reachable prefixes and connected admissible roots at zero order, the worm and basis moves give irreducibility. Relation templates speed up mixing along short relations.
 
-**Worm weights and tuning.** In the open sector only the worm acts, so the defect D = z_q − z_0 performs a random walk.
+**Worm weights and tuning.** In the open sector the worm and optional open rotations act, so the defect D = z_q − z_0 performs a random walk.
 With uniform open weights that walk spreads over the 2^N defects of N spins, the return time to D = 0 grows like 2^N,
 and closed/open sojourns last thousands of sweeps. On the TFIM ring this left N = 16 at β ≥ 3 and N = 24 stuck open.
 Open words therefore weigh mu·κ^|D| (`--worm-kappa`, default 1/nc; 1 restores uniform weights), where |D| counts
 the unit displacements between head and root. The number of defects of size d grows like (2nc)^d/d!, so κ ≈ 1/nc
 bounds the open-sector entropy. Closed weights, and therefore every estimator, are unchanged. The tuner of mu now
 evaluates a window only after it holds at least 4 sector changes. Its update ln mu += ln(f/(1−f)) is exact if the
-closed fraction is f = 1/(1+mu·R), and a long open sojourn never lowers mu, since mu cannot shorten it. The old
+closed fraction is f = 1/(1+mu·R), and the tuner waits for crossings during long open sojourns. Only open-to-open ratios cancel mu. Closing rates can depend on it. The old
 tuner swung between mu ≈ 1e-2 and the 1e-15 floor. Now tuned mu is O(1) on the TFIM rings (N = 12–24, β ≤ 8, closed
 fraction 0.35–0.53). Energy efficiency is unchanged on TFIM N = 12 and 1.2× higher on the U(1) QLM at L = 16.
 
@@ -285,3 +285,22 @@ implemented kernel against the exact transition row; build the driver first with
 ## Optional conditional roots
 
 See [roots/README.md](roots/README.md) for the independent --root_hb, --block_root_hb and --root_average switches, cost limits, spectator discovery, validation and benchmarks. All default to off.
+
+## v37 schedule
+
+    make
+    ./upmr --pauli tests/models/tfim3.txt --beta .85 --moves v37 --seed 17
+    python3 tests/v37_ed.py
+    python3 tests/closed_ed.py
+
+The standalone preset keeps the existing word mixture and adds the no-times site block (all site dimensions at most 64), a timed block if a label support fits the cap, exchange clusters when a compatible domain pair exists, a width-two bridge, split/join, composite and Euler draws. A path ladder replaces cluster scheduling. The startup menu prints the resolved entries, including duplicates for selection weights. The second line shows extras scheduled by sweep. The legacy default and the meaning of `all` are unchanged. Individual flags still allow a specific schedule. A move can return the current word if no window or relation applies.
+
+Use --split-join to split one hop into two or join two hops into one. The conditional probabilities are proportional to the product of the two amplitude magnitudes. The reverse path includes the same window position. In contrast, --bridge L fixes the length at L. Optional --weighted-refresh implements a separate weighted interleaving. Check closure splitting and support separately before relying on refresh alone for connectivity.
+
+The ED test uses eight independent seeds for each of 22 schedules and checks E, E², diagonal energy, incremental weights and accepted moves. It tests nonergodic moves on a connected background. The three-spin problem has a nontrivial binary relation. A six-standard-error gate across many correlated checks catches large discrepancies but cannot establish detailed balance.
+
+## Linking another sampler
+
+Compile closed_proposal.cpp once as a separate C++17 translation unit and include closed_proposal.hpp in the host. Give each worker its own Proposal object, a fixed component domain and distinct nonidentity displacement labels. Preserve the native label order. Positive dimensions are cyclic and negative dimensions denote bounded occupations. Call draw on copies of a closed root and word with a fresh random seed. The host must validate the result, reject out-of-sector candidates, and test its full target ratio times the returned proposal correction. Keep ordinary moves for connectivity.
+
+The auxiliary ensemble has zero diagonal, unit hopping magnitudes and beta one. Its supported words have weight 1/q!. The proposal mixes independent choices of one lifted block, one lifted exchange, a bridge, a composite edit, an Euler tour, a split/join, or eight steps of a fixed reversible menu including the worm. A fixed power preserves reversibility. Open endpoints and auxiliary-only inverse labels are rejected without redrawing. The resulting log reverse/forward ratio is log(q_new!) − log(q_old!). This construction preserves the host measure under the outer Metropolis test. It does not make a heat bath for the auxiliary law rejection-free for the host. Heat baths for the physical UPMR weight remain available directly in upmr. Site dimensions above 64 and trajectory supports above 16 are excluded from their respective auxiliary block menus. The implementation limits occupation factors per shift to 16. The tests require NumPy.
