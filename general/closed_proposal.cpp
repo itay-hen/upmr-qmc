@@ -1,4 +1,5 @@
 #include "closed_proposal.hpp"
+#include "spin_half.hpp"
 #include <algorithm>
 #include <cfenv>
 #include <cfloat>
@@ -28,6 +29,10 @@ namespace aux {
 #include "mixing.hpp"
 }
 
+static void init_dd() {
+    static const bool ready=[](){aux::divdiff_init(); return true;}();
+    (void)ready;
+}
 struct Proposal::Impl {
     aux::Model model;
     int native;
@@ -40,8 +45,7 @@ struct Proposal::Impl {
     // Auxiliary Hamiltonian with zero diagonal and amplitude -1 on each
     // admissible shift. Complete missing inverse labels for directed hosts.
     Impl(const List& dims, std::vector<Shift> shifts):native(int(shifts.size())) {
-        static const bool initialized=[](){aux::divdiff_init(); return true;}();
-        (void)initialized;
+        init_dd();
         auto& m=model;
         for(int d:dims) {
             if(d==0 || d==1 || d<-1000000 || d>1000000)
@@ -153,3 +157,5 @@ bool Proposal::draw(List& z,List& w,std::uint64_t seed,double& ratio) {
     return true;
 }
 }
+
+#include "spin_half.inc"

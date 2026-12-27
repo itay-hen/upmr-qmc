@@ -190,6 +190,7 @@ struct Sampler {
 
     bool trace(const std::vector<int>& r, const std::vector<int>& w, std::vector<int>& Sx, std::vector<double>& Ex, std::vector<cplx>& Ax) const {
         int qq = w.size(); Sx.resize((size_t)(qq + 1) * nc); Ex.resize(qq + 1); Ax.resize(qq);
+        if(m.spin) return m.spin_trace(r,w,Sx.data(),Ex.data(),Ax.data());
         std::copy(r.begin(), r.end(), Sx.begin()); Ex[0] = ordered_energy(&Sx[0]);
         for (int k = 0; k < qq; k++) {
             int* cur = &Sx[(size_t)k * nc]; int* nxt = cur + nc;
@@ -444,7 +445,7 @@ struct Sampler {
     int count_windows(const std::vector<int>& w, int r, const Templ& T, std::vector<int>* pos) const {
         int qq = w.size(), N = 0;
         if (r == 0) { if (pos) for (int g = 0; g <= qq; g++) pos->push_back(g); return qq + 1; }
-        int lab[64], cnt[64];
+        std::vector<int> lab(r), cnt(r);
         for (int j = 0; j + r <= qq; j++) {
             int nl = 0; bool ok = true;
             for (int k = 0; k < r && ok; k++) {
@@ -830,8 +831,10 @@ struct Sampler {
         fprintf(out, "\n");
     }
     void step() {
+        execute(menu[Ri(menu.size())]);
+    }
+    void execute(int x) {
         amp_ready = false; s_mode = 0;
-        int x = menu[Ri(menu.size())];
         if (x == 11) { rotate_move(); return; }
         if (!closed && x != 10) return;
         switch (x) {

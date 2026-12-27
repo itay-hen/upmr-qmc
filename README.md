@@ -11,7 +11,7 @@ visited energies. No time discretization is involved.
 
 ## Versions
 
-For v37 use [general](general/README.md) and its `--moves v37` preset. Historical tags are listed below.
+For v37 use [general](general/README.md) and its `--moves v37` preset. See the [native spin-½ engine](general/SPIN_HALF.md) for the C++ API, individual move tests and benchmarks. Historical tags are listed below.
 
 | tag | manuscript | what it contains |
 |---|---|---|

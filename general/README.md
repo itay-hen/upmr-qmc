@@ -299,7 +299,11 @@ Use --split-join to split one hop into two or join two hops into one. The condit
 
 The ED test uses eight independent seeds for each of 22 schedules and checks E, E², diagonal energy, incremental weights and accepted moves. It tests nonergodic moves on a connected background. The three-spin problem has a nontrivial binary relation. A six-standard-error gate across many correlated checks catches large discrepancies but cannot establish detailed balance.
 
-## Linking another sampler
+## Native spin-½ engine
+
+For a spin-½ Hamiltonian use [SpinHalf](SPIN_HALF.md). It evaluates the physical PMR modulus at the supplied temperature. Run make test-spin for deterministic checks, per-move diagonalization and CPU efficiency measurements.
+
+## Auxiliary proposals for other samplers
 
 Compile closed_proposal.cpp once as a separate C++17 translation unit and include closed_proposal.hpp in the host. Give each worker its own Proposal object, a fixed component domain and distinct nonidentity displacement labels. Preserve the native label order. Positive dimensions are cyclic and negative dimensions denote bounded occupations. Call draw on copies of a closed root and word with a fresh random seed. The host must validate the result, reject out-of-sector candidates, and test its full target ratio times the returned proposal correction. Keep ordinary moves for connectivity.
 

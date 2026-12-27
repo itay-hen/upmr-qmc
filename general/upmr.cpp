@@ -69,6 +69,8 @@ int main(int argc, char** argv) {
         for (auto& p : args_all("--pobs")) { auto kv = split(p, '='); if (kv.size() != 2) die("--pobs NAME=FILE"); m.add_pauli_obs(kv[0], kv[1]); }
     } else { usage(); return 1; }
     m.finalize();
+    if(arg("--moves","")=="v37" && m.enable_spin())
+        printf("# spin-half XOR and packed parity active\n");
     double beta = argd("--beta", 1.0);
     unsigned long seed = (unsigned long)argd("--seed", 1);
     Sampler S(m, beta, seed);
