@@ -493,6 +493,8 @@ struct Sampler {
 static double argd(int argc, char** argv, const char* k, double def) { for (int i = 1; i + 1 < argc; i++) if (string(argv[i]) == k) return atof(argv[i+1]); return def; }
 static string args(int argc, char** argv, const char* k, const char* def) { for (int i = 1; i + 1 < argc; i++) if (string(argv[i]) == k) return argv[i+1]; return def; }
 
+#include "bin_error.hpp"
+
 int main(int argc, char** argv) {
     Model m; m.load(args(argc, argv, "--spec", "model.spec"));
     double beta = argd(argc, argv, "--beta", 1);
@@ -605,7 +607,7 @@ int main(int argc, char** argv) {
         double est = f(full); vector<double> jk(Bn); double mj = 0, m2 = 0;
         for (int b = 0; b < Bn; b++) { vector<double> x(NV); for (int i = 0; i < NV; i++) x[i] = (tot[i] - bins[b][i]) / (nmeas - closed_counts[b]); jk[b] = f(x); mj += jk[b]; }
         mj /= Bn; for (double x : jk) m2 += (x - mj) * (x - mj);
-        return std::make_pair(est, std::sqrt(m2 * (Bn - 1) / Bn));
+        return std::make_pair(est, std::sqrt(m2 * (Bn - 1) / Bn) * bin_error_factor(jk.data(), Bn));
     };
     auto sre = stat([](const vector<double>& x) { return x[0]; });
     auto sim = stat([](const vector<double>& x) { return x[1]; });

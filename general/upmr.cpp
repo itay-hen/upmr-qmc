@@ -57,6 +57,8 @@ static void usage() {
 "  --enumerate L         exact sums over all closed configurations with q <= L (tests; tiny systems only)\n");
 }
 
+#include "../bin_error.hpp"
+
 int main(int argc, char** argv) {
     for (int i = 0; i < argc; i++) argv_all.push_back(argv[i]);
     if (argc < 2 || has("-h") || has("--help")) { usage(); return 0; }
@@ -367,7 +369,7 @@ int main(int argc, char** argv) {
         for (int b = 0; b < Bn; b++) { std::vector<double> x(NX); long nn = ntot - bcnt[b];
             for (int i = 0; i < NX; i++) x[i] = (tot[i] - bins[b][i]) / nn; jk[b] = f(x); mj += jk[b]; }
         mj /= Bn; for (double x : jk) m2 += (x - mj) * (x - mj);
-        return std::make_pair(est, std::sqrt(m2 * (Bn - 1) / Bn));
+        return std::make_pair(est, std::sqrt(m2 * (Bn - 1) / Bn) * bin_error_factor(jk.data(), Bn));
     };
     auto pr = [&](const std::string& nm, std::function<double(const std::vector<double>&)> f) {
         auto r = stat(f); printf("RESULT %-28s %.10g %.3g\n", nm.c_str(), r.first, r.second);
