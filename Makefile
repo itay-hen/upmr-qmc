@@ -3,10 +3,10 @@ CXXFLAGS ?= -O3 -std=c++17
 
 all: upmr_gen upmr_qmc
 
-upmr_gen: upmr_gen.cpp edd.h
+upmr_gen: upmr_gen.cpp edd.h bin_error.hpp
 	$(CXX) $(CXXFLAGS) -o $@ $<
 
-upmr_qmc: upmr_qmc.cpp edd.h
+upmr_qmc: upmr_qmc.cpp edd.h bin_error.hpp
 	$(CXX) $(CXXFLAGS) -o $@ $<
 
 # quick smoke test: spin-boson pair at beta=5 against ED (about a minute)

@@ -27,6 +27,10 @@ reported=[float(x) for x in re.search(r'PHASE re (\S+) (\S+) im (\S+) (\S+)',s).
 assert np.max(abs(np.array(vals)-reported))<6e-7
 checks['generic_phase_rawsum_check']={'computed':vals,'reported':reported,'PASS':True}
 (R/'I_new_code_checks.json').write_text(json.dumps(checks,indent=2))
+# Code-only checkouts have no manuscript. Keep the numerical checks runnable.
+if not (R/'QMC of everything/QMCofEverything_v18.tex').is_file():
+ print('Numerical checks passed. No manuscript present.')
+ sys.exit(0)
 # correct every table entry affected by the bin-weight bug, not only the long worm paragraph.
 pth=R/'QMC of everything/QMCofEverything_v18.tex';t=pth.read_text()
 t=t.replace('local + worm & $-0.35620(78)$ & $0.8958(43)$ & $-1.1927(16)$ & $3.8167(79)$', 'local + worm & $-0.35630(78)$ & $0.8948(43)$ & $-1.1927(15)$ & $3.8150(79)$')

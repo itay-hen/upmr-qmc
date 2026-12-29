@@ -238,7 +238,7 @@ struct Ladder {
             b.use_dds=target.use_dds; b.use_opitz=target.use_opitz;
             b.groups=target.groups; b.group_of=target.group_of;
             b.gnull=target.gnull; b.gexact=target.gexact; b.in_group=target.in_group;
-            b.cref=target.cref; b.refresh_mode=target.refresh_mode;
+            b.cref=target.cref; b.refresh_mode=target.refresh_mode; b.local_refresh=target.local_refresh;
             b.make_menu(); b.full_rebuild();
             id.push_back(slots.size()); slots.push_back(&b);
             stats.emplace_back();

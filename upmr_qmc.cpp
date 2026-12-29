@@ -346,6 +346,8 @@ static double argd(int argc, char** argv, const char* k, double def) {
 static std::string args(int argc, char** argv, const char* k, const char* def) {
     for (int i = 1; i + 1 < argc; i++) if (std::string(argv[i]) == k) return argv[i+1]; return def; }
 
+#include "bin_error.hpp"
+
 int main(int argc, char** argv) {
     if (args(argc, argv, "--test", "")[0]) {   // kernel test: --test "b x0 x1 ..."
         std::string t = args(argc, argv, "--test", ""); vector<double> v; char* p = &t[0]; char* e;
@@ -416,7 +418,7 @@ int main(int argc, char** argv) {
         for (int b = 0; b < B; b++) { vector<double> x(9); for (int i = 0; i < 9; i++) x[i] = (tot[i] - bins[b][i]) / (nmeas - closed_counts[b]); jk[b] = f(x); }
         double mj = 0; for (double x : jk) mj += x; mj /= B;
         for (double x : jk) m2 += (x - mj) * (x - mj);
-        return std::make_pair(est, std::sqrt(m2 * (B - 1) / B));
+        return std::make_pair(est, std::sqrt(m2 * (B - 1) / B) * bin_error_factor(jk.data(), B));
     };
     auto E = stat([](const vector<double>& x) { return x[1] / x[0]; });
     auto szr = stat([](const vector<double>& x) { return x[2] / x[0]; });
