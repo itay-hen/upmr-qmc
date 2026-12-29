@@ -11,6 +11,7 @@
 // observable decompositions) is derived here.
 #pragma once
 #include <algorithm>
+#include <cstdint>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -33,7 +34,15 @@ struct RawStr { cplx coef; std::vector<Elem> ops; std::string tag; };
 struct Comp { char kind; int d; int nmax; double S; int nval() const { return kind == 'B' ? nmax + 1 : d; } };
 
 struct LOp { int c; std::vector<int> nv; std::vector<cplx> fac; };   // local action: v -> nv[v] (-1 = zero), factor fac[v]
-struct CStr {                                                          // compiled operator string
+struct CStr {
+    // Optional Pauli character on the departure state, in sparse 64-bit lanes.
+    std::vector<std::pair<int,std::uint64_t>> parity;
+    cplx bitcoef{};
+    cplx packed(const std::vector<std::uint64_t>& z) const {
+        int odd=0;
+        for(auto lane:parity) odd^=__builtin_parityll(z[lane.first]&lane.second);
+        return odd ? -bitcoef : bitcoef;
+    }                                                          // compiled operator string
     cplx coef; std::vector<LOp> ops;          // ops in application order
     std::vector<int> jw; int jwc = 0;         // JW sign = (-1)^(jwc + sum_{j in jw} n_j(z))
     bool local_diag = false; int tag = -1; Disp disp; std::string txt;
@@ -271,6 +280,64 @@ struct Model {
             for (auto& a : kv.second) for (auto& b : j->second) if (a.second <= b.first && (int)out.size() < cap) out.push_back({a.first, a.second, b.first, b.second}); }
         return out;
     }
+    // Specialize only exact Pauli characters. Operators with zeros or
+    // unequal local magnitudes continue through the general evaluator.
+    bool spin=false;
+    int fixed_ones=-1;
+    using Lanes=std::vector<std::pair<int,std::uint64_t>>;
+    std::vector<Lanes> flips;
+    bool enable_spin() {
+        for(auto& c:comps) if(c.kind!='S' || c.nval()!=2) return false;
+        auto pack=[](const std::vector<int>& bits) {
+            std::map<int,std::uint64_t> masks;
+            for(int i:bits) masks[i/64]^=std::uint64_t(1)<<(i%64);
+            return Lanes(masks.begin(),masks.end());
+        };
+        for(auto& h:hs) {
+            auto c=h.jwc ? -h.coef : h.coef;
+            std::vector<int> mask=h.jw, toggled(nc);
+            for(const auto& o:h.ops) {
+                if(o.nv[0]<0 || o.nv[1]!=(o.nv[0]^1)) return false;
+                if(o.fac[0]!=o.fac[1] && o.fac[0]!=-o.fac[1]) return false;
+                c*=o.fac[toggled[o.c]];
+                if(o.fac[0]!=o.fac[1]) mask.push_back(o.c);
+                toggled[o.c]^=o.nv[0];
+            }
+            h.bitcoef=c;
+            h.parity=pack(mask);
+        }
+        flips.clear();
+        for(const auto& l:labels) {
+            std::vector<int> bits;
+            for(auto x:l.disp) bits.push_back(x.first);
+            flips.push_back(pack(bits));
+        }
+        return spin=true;
+    }
+    // Preserve the scalar walk required by conditional trajectory kernels.
+    // Trace energies and amplitudes with XOR and parity on packed states.
+    bool spin_trace(const std::vector<int>& r,const std::vector<int>& w,
+                    int* states,double* energy,cplx* amp) const {
+        std::vector<std::uint64_t> z((nc+63)/64);
+        for(int i=0;i<nc;++i) z[i/64]|=std::uint64_t(r[i])<<(i%64);
+        std::copy(r.begin(),r.end(),states);
+        for(size_t k=0;;++k) {
+            double e=0;
+            for(int j:diag) e+=hs[j].packed(z).real();
+            energy[k]=e;
+            if(k==w.size()) return true;
+            int t=w[k];
+            cplx d=0;
+            for(int j:labels[t].strs) d+=hs[j].packed(z);
+            if(d==cplx{}) return false;
+            amp[k]=d;
+            for(auto lane:flips[t]) z[lane.first]^=lane.second;
+            std::copy(states,states+nc,states+nc);
+            states+=nc;
+            for(auto x:labels[t].disp) states[x.first]^=1;
+        }
+    }
+
     // ------------------------------------------------------------ evaluation
     cplx act(const CStr& s, const int* z) const {
         int tc[16], tv[16], nt = 0; cplx a = s.coef;
@@ -293,7 +360,7 @@ struct Model {
     }
     double E(const int* z) const { double e = 0; for (int i : diag) e += diagval(hs[i], z); return e; }
     cplx amp(int t, const int* z) const { cplx a = 0; for (int i : labels[t].strs) a += act(hs[i], z); return a; }
-    void apply(int t, int* z) const { for (auto& d : labels[t].disp) z[d.first] = norm(d.first, z[d.first] + d.second); }
+    void apply(int t, int* z) const { if(spin){ for(auto d:labels[t].disp) z[d.first]^=1; return; } for (auto& d : labels[t].disp) z[d.first] = norm(d.first, z[d.first] + d.second); }
     void apply_disp(const Disp& D, int* z, int sgn = 1) const { for (auto& d : D) z[d.first] = norm(d.first, z[d.first] + sgn * d.second); }
     bool in_domain(const int* z) const {
         for (int c = 0; c < nc; c++) if (comps[c].kind == 'B' && (z[c] < 0 || z[c] > comps[c].nmax)) return false;
@@ -304,6 +371,11 @@ struct Model {
     int nferm(const int* z) const { int n = 0; for (int c : fermions) n += z[c]; return n; }
     double consval(int o, const int* z) const { double e = 0; for (int i : cons[o]) e += diagval(cs[i], z); return e; }
     bool same_sector(const int* z) const {
+        if(fixed_ones>=0) {
+            int n=0;
+            for(int i=0;i<nc;++i) n+=z[i];
+            if(n!=fixed_ones) return false;
+        }
         if (canonical && nferm(z) != nferm(&root0[0])) return false;
         for (size_t o = 0; o < cons.size(); o++) if (std::fabs(consval(o, z) - consval(o, &root0[0])) > 1e-9) return false;
         return true;

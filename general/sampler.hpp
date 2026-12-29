@@ -1,4 +1,4 @@
-// sampler.hpp -- closed-walk UPMR sampler with incremental weights and the full move set of v25.
+// sampler.hpp -- closed-walk UPMR sampler with incremental weights and the v37 word moves.
 //
 // Configuration C = (z_0, i_1..i_q): root state and word of labels. Weight
 //     w_C = prod_k d_{i_k}(z_{k-1}) * e^{-beta[E_{z_0},...,E_{z_q}]}         (mu^{open} for worm configurations)
@@ -21,6 +21,16 @@ static const char* MOVE_NAMES[MV_N] = {"basis", "basis_lab", "swap", "pair_ins",
 struct MoveSet {
     bool basis = true, basislab = true, swap = true, pair = true, sep = true, sub = false, reroot = true, reroot_hb = false,
          rev = false, exch = false, worm = false, rot = false, refresh = false, block = false;
+    static MoveSet none() {
+        MoveSet r;
+        r.basis = r.basislab = r.swap = r.pair = r.sep = r.reroot = false;
+        return r;
+    }
+    static MoveSet words() {
+        MoveSet r;
+        r.sub = r.reroot_hb = r.rev = r.exch = r.worm = r.rot = r.refresh = true;
+        return r;
+    }
 };
 
 static inline double logG_of(divdiff* D) { int n = D->CurrentLength - 1; return D->divdiffs[n].logabs() - std::lgamma(n + 1.0); }
@@ -180,6 +190,7 @@ struct Sampler {
 
     bool trace(const std::vector<int>& r, const std::vector<int>& w, std::vector<int>& Sx, std::vector<double>& Ex, std::vector<cplx>& Ax) const {
         int qq = w.size(); Sx.resize((size_t)(qq + 1) * nc); Ex.resize(qq + 1); Ax.resize(qq);
+        if(m.spin) return m.spin_trace(r,w,Sx.data(),Ex.data(),Ax.data());
         std::copy(r.begin(), r.end(), Sx.begin()); Ex[0] = ordered_energy(&Sx[0]);
         for (int k = 0; k < qq; k++) {
             int* cur = &Sx[(size_t)k * nc]; int* nxt = cur + nc;
@@ -301,6 +312,9 @@ struct Sampler {
     }
     // Metropolis-Hastings step for the candidate (word2, root2, S2, En2, A2 filled); logR = log proposal ratio
     bool finish(const std::vector<int>& root2, double lg2, double logR, int id, bool rootchange) {
+        if (rootchange && !m.same_sector(root2.data())) {
+            krollback(); amp_ready = false; s_mode = 0; return false;
+        }
         if (!amp_ready) amp_sums(A2, logAmp2, phAmp2);
         amp_ready = false;
         int q2 = word2.size(); double lw2 = logW_of(logAmp2, lg2, q2, closed2, dft2);
@@ -431,7 +445,7 @@ struct Sampler {
     int count_windows(const std::vector<int>& w, int r, const Templ& T, std::vector<int>* pos) const {
         int qq = w.size(), N = 0;
         if (r == 0) { if (pos) for (int g = 0; g <= qq; g++) pos->push_back(g); return qq + 1; }
-        int lab[64], cnt[64];
+        std::vector<int> lab(r), cnt(r);
         for (int j = 0; j + r <= qq; j++) {
             int nl = 0; bool ok = true;
             for (int k = 0; k < r && ok; k++) {
@@ -503,9 +517,9 @@ struct Sampler {
             val[uk] = std::max(0.0, 1.0 + r);
         }
         }
-        std::vector<double> p(qq); double tot = 0; for (int k = 0; k < qq; k++) { p[k] = val[-beta * En[k]]; tot += p[k]; }
+        std::vector<double> p(qq); double tot = 0; for (int k = 0; k < qq; k++) { p[k] = m.same_sector(st(k)) ? val[-beta * En[k]] : 0.; tot += p[k]; }
         double x = U() * tot; int k = 0; for (; k < qq - 1; k++) { x -= p[k]; if (x < 0) break; }
-        if (k == 0) { acc[MV_REROOT_HB]++; return; }
+        if (k == 0 || p[k] == 0) { acc[MV_REROOT_HB]++; return; }
         rerooted(k); std::vector<int> r2(st(k), st(k) + nc);
         word.swap(word2); S.swap(S2); En.swap(En2); A.swap(A2); root = r2;
         if (use_opitz) { logG = logG_opitz(En); kstale = true; dstale = true; }
@@ -855,9 +869,18 @@ struct Sampler {
         if (mv.block && block_hook) menu.push_back(13);
         if (menu.empty()) die("no moves enabled");
     }
+    void report_menu(FILE* out=stdout) const {
+        static const char* names[] = {"basis","basislab","swap","pair","sep","sub","reroot",
+            "reroot_hb","reversal","exchange","worm","rotate","refresh","block"};
+        fprintf(out, "# menu");
+        for (int x : menu) fprintf(out, " %s", names[x]);
+        fprintf(out, "\n");
+    }
     void step() {
+        execute(menu[Ri(menu.size())]);
+    }
+    void execute(int x) {
         amp_ready = false; s_mode = 0;
-        int x = menu[Ri(menu.size())];
         if (x == 11) { rotate_move(); return; }
         if (!closed && x != 10) return;
         switch (x) {

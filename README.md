@@ -11,11 +11,11 @@ visited energies. No time discretization is involved.
 
 ## Versions
 
-The code accompanying each manuscript version is tagged in this repository:
+For v37 use [general](general/README.md) and its `--moves v37` preset. See the [native spin-½ engine](general/SPIN_HALF.md) for the C++ API, individual move tests and benchmarks. Historical tags are listed below.
 
 | tag | manuscript | what it contains |
 |---|---|---|
-| [`v30-code`](https://github.com/itay-hen/upmr-qmc/tree/v30-code) | **v30 (current)** | `general/` with the worm open-sector weight μ·κ^\|δ\| and automatic μ tuning (Secs. "Worm algorithm" and "Large systems") |
+| [`v30-code`](https://github.com/itay-hen/upmr-qmc/tree/v30-code) | **v30** | `general/` with the worm open-sector weight μ·κ^\|δ\| and automatic μ tuning (Secs. "Worm algorithm" and "Large systems") |
 | [`v27-code`](https://github.com/itay-hen/upmr-qmc/tree/v27-code) | v27–v29 | `general/` before the worm change (open-sector weight μ) |
 | [`paper-v19`](https://github.com/itay-hen/upmr-qmc/tree/paper-v19) | v19 | revision snapshot, see `README_REVISION.md` |
 
