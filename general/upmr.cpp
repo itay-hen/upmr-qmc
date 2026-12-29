@@ -32,7 +32,7 @@ static void usage() {
 "  --moves LIST          comma list from: basis,basislab,swap,pair,sep,sub,reroot,reroot_hb,reversal,exchange,worm,rotate,refresh\n"
 "                        (default basis,basislab,swap,pair,sep,reroot,sub,worm); 'all' enables every move\n"
 "  --groups labels|templates|all|relations --interleave uniform|confluent   relation-group refresh options\n"
-"  --draw exact|reject   refresh counts: exact parity draw where possible (default for relations) or rejection\n"
+"  --draw exact|reject|hybrid  parity (relations default), rejection, or large-group slots (templates default)\n"
 "  --tmax 3|4            relation templates for subcycle replacement; --mu X worm multiplier (default: tuned)\n"
 "  --worm-kappa K        open words weigh mu * K^|D|, |D| = size of the defect z_q - z_0 (default 1/nc; 1 = no damping)\n"
 "  --corr A:B --tau t1,t2,...   imaginary-time correlator C_AB(tau) = <A(tau) B>\n"
@@ -103,13 +103,17 @@ int main(int argc, char** argv) {
       if (!(kap > 0 && kap <= 1)) die("--worm-kappa must lie in (0, 1]"); S.lkap = std::log(kap); S.refresh_kernel(); }
     if (mv.sub || has("--composite")) m.make_templates((int)argd("--tmax", 4), S.templ, S.tinv);
     if (mv.refresh || has("--weighted-refresh")) {
-        S.make_groups(arg("--groups", "templates"), (int)argd("--tmax", 4));
-        std::string dk = arg("--draw", arg("--groups", "templates") == "relations" ? "exact" : "reject");
-        if (dk != "exact" && dk != "reject") die("--draw exact|reject");
+        const std::string kind = arg("--groups", "templates");
+        S.make_groups(kind, (int)argd("--tmax", 4));
+        std::string dk = arg("--draw", kind == "relations" ? "exact" : kind == "templates" ? "hybrid" : "reject");
+        if (dk != "exact" && dk != "reject" && dk != "hybrid") die("--draw exact|reject|hybrid");
+        if (dk == "hybrid" && kind != "templates") die("--draw hybrid requires template groups");
+        S.local_refresh = dk == "hybrid";
         S.init_draw(dk == "exact");
         std::string im = arg("--interleave", arg("--groups", "templates") == "relations" ? "uniform" : "confluent"); if (im != "uniform" && im != "confluent") die("--interleave uniform|confluent");
         S.refresh_mode = im == "confluent"; size_t mx = 0; for (auto& g : S.groups) mx = std::max(mx, g.size());
         printf("# refresh: %zu groups (largest %zu labels), interleave=%s\n", S.groups.size(), mx, im.c_str());
+        if (S.local_refresh && mx > 12) printf("# refresh: hybrid slot and full-group draws for groups above 12 labels\n");
         if (dk == "exact") printf("# refresh: exact parity draw in %ld of %zu groups\n", (long)std::count(S.gexact.begin(), S.gexact.end(), 1), S.groups.size());
     }
     BlockUpdate BU(S);
@@ -403,7 +407,7 @@ int main(int argc, char** argv) {
     printf("# steps_per_sweep %ld sweeps %ld closed_frac %.4f ms_per_sweep %.4f cpu_ms_per_sweep %.4f tau_int_E %.2f q_max %ld\n",
            nsteps, nsweep, (double)nclosed_tot / nsweep, 1e3 * secs / nsweep, 1e3 * cpus / nsweep, tau, S.qmax);
     if (check_every) printf("# check: %ld comparisons, max deviation %.3g\n", nchecks, check_max);
-    if (mv.refresh) printf("# refresh: count draws that hit the 2000-try cap: %ld\n", S.refresh_fail);
+    if (mv.refresh) printf("# refresh: failed count draws or invalid residual walks: %ld\n", S.refresh_fail);
     for (int i = 0; i < MV_N; i++) if (S.att[i]) printf("#  acc %-10s %ld/%ld = %.4f\n", MOVE_NAMES[i], S.acc[i], S.att[i], (double)S.acc[i] / S.att[i]);
     BU.print_stats();
     if (qh > 0) { double t = 0; for (double x : qhist) t += x; for (int k = 0; k < qh; k++) printf("QHIST %d %.0f %.8f\n", k, qhist[k], qhist[k] / std::max(1.0, (double)nclosed_tot)); }

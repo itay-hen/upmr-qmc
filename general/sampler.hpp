@@ -701,6 +701,7 @@ struct Sampler {
         }
     }
     void make_groups(const std::string& kind, int tmax) {
+        pair_cache.clear();
         int M = m.labels.size(); std::vector<int> par(M); for (int i = 0; i < M; i++) par[i] = i;
         std::function<int(int)> f = [&](int x) { return par[x] == x ? x : par[x] = f(par[x]); };
         auto uni = [&](int a, int b) { par[f(a)] = f(b); };
@@ -729,9 +730,54 @@ struct Sampler {
         std::vector<double> x; for (size_t j = 0; j < Es.size(); j++) for (int r = 0; r <= k[j]; r++) x.push_back(Es[j]);
         return log_dd(&x[0], x.size(), beta, OW);
     }
+    // A large template component can have essentially zero global acceptance.
+    // Refresh just two slots with the same total displacement. Choose the slots
+    // independently of their contents. The reverse draw sees the same group,
+    // slots and list of ordered pairs, so the proposal ratio is exactly one.
+    bool local_refresh = false;
+    std::map<std::pair<int,int>, std::vector<std::pair<int,int>>> pair_cache;
+    const std::vector<std::pair<int,int>>& slot_choices(int g, int a, int b) {
+        // Bound the cache even when there are many labels. Rebuilding a
+        // list is deterministic and consumes no random numbers.
+        if (pair_cache.size() >= 4096) pair_cache.clear();
+        // Only disjoint template groups use this cache. Each label belongs to
+        // one group, and the ordered pair uniquely identifies the candidate set.
+        auto& choices = pair_cache[{a,b}];
+        if (choices.empty()) {
+            Disp d = m.dadd(m.labels[a].disp, m.labels[b].disp);
+            for (int t : groups[g]) {
+                auto u = m.lab_of.find(m.dadd(d, m.labels[t].disp, -1));
+                if (u != m.lab_of.end() && group_of[u->second] == g)
+                    choices.emplace_back(t, u->second);
+            }
+        }
+        if (choices.empty()) die("missing reverse pair in refresh");
+        return choices;
+    }
+    void refresh_slots(int g) {
+        if (q() < 2) return;
+        int i = Ri(q()), j = Ri(q() - 1);
+        if (j >= i) ++j;
+        int a = word[i], b = word[j];
+        if (group_of[a] != g || group_of[b] != g) return;
+        const auto& choices = slot_choices(g, a, b);
+        auto pair = choices[Ri(choices.size())];
+        if (pair.first == a && pair.second == b) return;
+        word2 = word;
+        word2[i] = pair.first;
+        word2[j] = pair.second;
+        if (!trace(root, word2, S2, En2, A2)) return;
+        cl2(q());
+        if (!closed2) die("slot refresh broke closure");
+        finish(root, kprop(En, En2, En2), 0.0, MV_REFRESH, false);
+    }
     void refresh_move() {
         att[MV_REFRESH]++;
         int g = Ri(groups.size()); const std::vector<int>& G = groups[g]; int qq = q();
+        // Keep the full proposal for changes outside the reach of two slots.
+        // Both mixture weight and rejection budget depend on the group alone.
+        bool large = local_refresh && G.size() > 12;
+        if (large && Ri(32) != 0) { refresh_slots(g); return; }
         std::fill(in_group.begin(), in_group.end(), 0); for (int t : G) in_group[t] = 1;
         std::vector<int> s, kold, N(G.size(), 0); s.reserve(qq);
         int cur = 0;   // gap counts of the old group events relative to s
@@ -747,7 +793,7 @@ struct Sampler {
         // on d, which both directions share, so detailed balance holds)
         std::vector<int> N2(G.size()); bool ok = false;
         if (gexact[g]) { exact_counts(g, N, N2); ok = true; }
-        for (int tr = 0; tr < 2000 && !ok; tr++) {
+        for (int tr = 0; tr < (large ? 8 : 2000) && !ok; tr++) {
             for (size_t i = 0; i < G.size(); i++) N2[i] = std::poisson_distribution<int>(beta * cref[G[i]])(rng);
             ok = gdisp(G, N2) == d;
         }
