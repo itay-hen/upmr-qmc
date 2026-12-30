@@ -19,6 +19,8 @@ struct FlipCluster {
     std::vector<V> touch,incident;
     std::vector<Factor> factors;
     bool pinned=false;
+    bool want_improved=false,neutral=false;     // (timed mode) cluster estimator of the last draw
+    double improved=0;
     long calls=0,skips=0,clusters=0,virtuals=0,rejected=0,changed=0;
     double largest=0,flipped=0;
     static void unique(V& v) {
@@ -116,8 +118,11 @@ struct FlipCluster {
         virtuals+=fresh.size();
         Bonds b;
         V z=root,leg(n,-1);
-        std::vector<double> start(n,0),length;
+        std::vector<double> start(n,0),length,signedlen;
         for(int i=0;i<n;++i) if(flippable[i]) { leg[i]=b.add(); length.push_back(0); }
+        const bool imp=want_improved && !pinned;      // without pinned events a segment has one spin value
+        if(imp) signedlen.assign(length.size(),0);
+        neutral=false;
         V first=leg;
         std::vector<double> last(factors.size());
         std::vector<Cut> cuts;
@@ -176,7 +181,9 @@ struct FlipCluster {
         };
         auto cut=[&](int item,int i,double time,bool hop) {
             for(int k:incident[i]) interval(k,time);
-            length[leg[i]]+=time-start[i]; start[i]=time;
+            length[leg[i]]+=time-start[i];
+            if(imp) { signedlen[leg[i]]+=(2*z[i]-1)*(time-start[i]); signedlen.push_back(0); }
+            start[i]=time;
             int v=b.add(); length.push_back(0);
             cuts.push_back({item,i,leg[i],v,z[i],z[i]^int(hop)});
             if(hop) z[i]^=1;
@@ -203,6 +210,7 @@ struct FlipCluster {
         for(int k=0;k<int(factors.size());++k) interval(k,s.beta);
         for(int i=0;i<n;++i) if(flippable[i]) {
             length[leg[i]]+=s.beta-start[i];
+            if(imp) signedlen[leg[i]]+=(2*z[i]-1)*(s.beta-start[i]);
             b.join(first[i],leg[i]);
         }
         int size=b.parent.size();
@@ -210,6 +218,16 @@ struct FlipCluster {
         std::vector<double> mass(size);
         for(int i=0;i<size;++i) mass[b.find(i)]+=length[i];
         double big=0,moved=0,total=nflip*s.beta;
+        if(imp) {
+            std::vector<double> sum(size);
+            for(int i=0;i<size;++i) sum[b.find(i)]+=signedlen[i];
+            neutral=true; improved=0;
+            for(int i=0;i<size;++i) if(b.find(i)==i) {
+                if(!(std::fabs(b.odds[i])<1e-12)) neutral=false;
+                improved+=sum[i]*sum[i];
+            }
+            improved/=s.beta;
+        }
         for(int i=0;i<size;++i) if(b.find(i)==i) {
             ++clusters;
             double x=b.odds[i];

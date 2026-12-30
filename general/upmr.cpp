@@ -16,6 +16,7 @@
 #include "trajectory.hpp"
 #include "cluster.hpp"
 #include "flip_cluster.hpp"
+#include "timed_run.hpp"
 #include <iomanip>
 
 static std::vector<std::string> argv_all;
@@ -46,6 +47,8 @@ static void usage() {
 "  --cluster-hb [--cluster-steps K --cluster-limit M --cluster-budget B --cluster-global] (requires --path-hb)\n"
 "  --flip-hb [--flip-every N --flip-steps N]  spin-flip cluster heat bath for two-level spins (flip/README.md);\n"
 "                        --moves none runs it alone\n"
+"  --timed [--timed-freq K]  sample timed walks with --flip-hb and/or --path-hb only, without reinstalling\n"
+"                        the word (large sizes, positive weights); chi at Matsubara indices 0..K\n"
 "  --path-replicas N --path-hot BETA --path-rounds N\n"
 "  --path-hb --path-cap D --path-every N --path-steps N --path-slack X\n"
 "  --subgroup-hb --subgroup-cap D --subgroup-every N --subgroup-single\n"
@@ -201,6 +204,13 @@ int main(int argc, char** argv) {
     if (bad) die("Hermitian pairing check failed");
     if (obs_bad) fprintf(stderr, "warning: some off-diagonal observable terms are nonzero where their Hamiltonian tail is not supported; their estimators are biased\n");
     printf("# beta=%g seed=%lu moves=%s mu=%g worm_kappa=%.4g\n", beta, seed, ml.c_str(), S.mu, std::exp(S.lkap));
+    if (has("--timed")) {
+        if (path_ladder || cluster || subgroup || !ladder.owned.empty()) die("--timed runs only --flip-hb and --path-hb");
+        std::vector<std::pair<std::string, std::string>> chi;
+        for (auto& c : args_all("--chi")) { auto ab = split(c, ':'); if (ab.size() != 2) die("--chi A:B"); chi.push_back({ab[0], ab[1]}); }
+        TimedRun run(S, flip.get(), traj.get(), chi, (int)argd("--timed-freq", 0));
+        return run.run((long)argd("--therm", 1e4), (long)argd("--sweeps", 1e5), (int)argd("--bins", 50), flip_steps, path_steps);
+    }
     // measurements
     Measure Mz(m, S);
     for (auto& c : args_all("--corr")) { auto ab = split(c, ':'); if (ab.size() != 2) die("--corr A:B"); Mz.corr.push_back({Mz.find_obs(ab[0]), Mz.find_obs(ab[1])}); }

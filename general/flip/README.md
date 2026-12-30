@@ -69,6 +69,36 @@ The sector rejection is symmetric.
   events and the memory grows as (events) x (components). This limits the reachable sizes.
 * It is not combined with `--path-replicas` or `--pt-file`.
 
+## Timed mode for large sizes (`--timed`)
+
+    ./upmr --spec model.spec --beta 16 --flip-hb --timed --chi M:M [--timed-freq K] [--path-hb --path-steps N]
+
+`--timed` keeps the root and the timed path between draws and never reinstalls the word, so it builds no
+state table and no divided difference. A sweep is `--flip-steps` flip draws followed, with `--path-hb`, by
+`--path-steps` trajectory block updates. None of the ordinary moves run. The run starts from the
+sampler's initial configuration (the empty word, or `--initial-word` after one lift).
+
+* Positive weights only: the program stops unless every hop amplitude is real and nonpositive on 500
+  random states. The walk sign is not carried.
+* With pinned labels it stops unless `--path-hb` is given, because the flip update alone is not ergodic.
+* It runs with `--path-hb` alone as well; then the `X_cut`, `Z_flip` and improved outputs are absent.
+
+Estimators (averages over the times at fixed walk reproduce the divided-difference estimators):
+
+| Output | Definition |
+|---|---|
+| `E` | `(1/beta) int E_diag dtau - q/beta` |
+| `NAME` (every diagonal observable) | `(1/beta) int A dtau` |
+| `chi[A,B]`, `chi[A,B](n)` | `(1/beta) Re[A(w_n) conj B(w_n)]`, `A(w) = int A(tau) e^{i w tau} dtau`, `w_n = 2 pi n/beta`, n = 0..K. n = 0 is the ordinary `--chi A:B`. The disconnected part is not subtracted. |
+| `X_cut` | `sum_i <X_i>` over spins with a cut label: `(1/beta) sum_hops 1/g_i` |
+| `chi[X_cut,X_cut](n)` | `(|K(w_n)|^2 - sum_hops 1/g_i^2)/beta`, `K(w) = sum_hops e^{i w tau}/g_i` |
+| `chi[Z_flip,Z_flip]` | n = 0 susceptibility of `sum_i Z_i` over the two-level spins |
+| `chi_improved[Z_flip,Z_flip]` | the same from clusters, `(1/beta) sum_clusters (signed length)^2`, averaged over draws in which every cluster has zero log odds; absent with pinned labels |
+
+Errors come from the bins with `bin_error.hpp`. The last line prints the integrated autocorrelation
+times of `E` and of the first `chi` (the square of the integrated magnetization for `--chi M:M`).
+Momentum-resolved functions are not implemented: the spec format has no site coordinates.
+
 ## Tests
 
 `sh flip/check.sh` (from `general/`, after `make`) runs 12 seeds per case, seeds `1000 + 17 s`, and uses
@@ -96,6 +126,21 @@ deviation was 4.4e-14. The -3.16 was followed up with 48 seeds (`5000 + 31 s`) o
 
 Exact: E = -3.459144, M = -0.804693, chi = 6.302293.
 
+### Timed mode
+
+`sh flip/check.sh` also compares every timed estimator with exact diagonalization, with `--timed-freq 2`,
+12 seeds `2000 + 13 s`. Largest deviations in one run of the script:
+
+| Case | Options | Quantities | Largest deviation |
+|---|---|---|---|
+| `tfim3.spec`, beta 1.5 | `--flip-hb --timed` | E, q, M, X_cut, chi[M,M](0..2), chi[X_cut,X_cut](0..2), plain and improved chi[Z_flip,Z_flip] | -2.10 (E) |
+| `four.spec`, beta 1.3 | `--flip-hb --timed` | the same without the improved estimator | +0.99 |
+| `timed_pinned.spec` (adds `-0.3 X0 X1`, `-0.2 X2 X3`), beta 1.3 | `--flip-hb --timed --path-hb --path-steps 4` | the same plus A and chi[A,M](0..2) | +3.23 (chi[A,M]) |
+
+The +3.23 was followed up with 48 seeds (`9000 + 29 s`, 5e5 sweeps): E -0.14, M +1.00, chi[M,M] -0.43,
+chi[A,M] +1.24, with chi[A,M] = 0.153125(413) against the exact 0.152615. `pinned.spec` (mixed-sign
+amplitudes) and `timed_pinned.spec` without `--path-hb` are refused.
+
 ## Timing
 
 2D transverse-field Ising model, `python3 flip/tfim.py L > tL.spec`, Gamma = 3.045, beta = L/2,
@@ -113,3 +158,23 @@ cost is CPU time x (relative scatter of one run / 0.01)^2.
 At L = 6 the default moves had not equilibrated in 6000 sweeps, so no cost is quoted for them. With the
 default moves about half of the flip calls fall on open words and are skipped. Clusters per draw were
 about 116 (L = 4) and 397 (L = 6), and the largest held about 0.40 and 0.33 of the space-time volume.
+
+### Timed mode, sizes 4 to 32
+
+Same model, `--flip-hb --timed --chi M:M`, 12 seeds `300 + 7 s`, six runs at a time on the same laptop.
+`tau` is the integrated autocorrelation time of the integrated magnetization squared, in sweeps.
+
+| L | Sweeps | chi/N | chi/N, improved | ms per sweep | Events + virtual | tau | Cost for 1% | Cost, improved |
+|---|---|---|---|---|---|---|---|---|
+| 4 | 40000 | 6.655(20) | 6.654(17) | 0.077 | 0.2e3 | 2.9 | 3.2 s | 2.3 s |
+| 6 | 20000 | 15.32(7) | 15.30(6) | 0.26 | 0.7e3 | 3.6 | 12 s | 10 s |
+| 8 | 10000 | 26.91(14) | 26.96(13) | 0.62 | 1.6e3 | 4.3 | 19 s | 17 s |
+| 16 | 3000 | 106.0(2.2) | 106.2(2.1) | 6.0 | 12e3 | 5.5 | 940 s | 830 s |
+| 32 | 1000 | 387(10) | 390(10) | 57 | 96e3 | 4.8 | 4900 s | 4200 s |
+
+The time per sweep is 0.4 to 0.6 microseconds per event, so close to linear in the number of events.
+The L = 32 run used 112 MB. A separate transverse-field Ising program gave chi/N = 6.697(28) at L = 4
+and 15.20(10) at L = 6 (Monte Carlo values supplied with the task, not exact). Against the default moves
+the cost at L = 4 falls from about 2100 s to 3.2 s. No ratio is quoted at L = 6 and above because the
+default moves did not converge there in the runs above. The costs at L = 16 and 32 rest on 12 short
+runs each and are rough.
