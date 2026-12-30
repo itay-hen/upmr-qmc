@@ -81,6 +81,10 @@ sampler's initial configuration (the empty word, or `--initial-word` after one l
 * Positive weights only: the program stops unless every hop amplitude is real and nonpositive on 500
   random states. The walk sign is not carried.
 * With pinned labels it stops unless `--path-hb` is given, because the flip update alone is not ergodic.
+* It stops if its updates cannot reach every closed walk (`closure.hpp`). Path blocks cannot create a hop on
+  more components than `--path-cap` allows, and cannot change how often hops wind around a loop longer than a
+  block. The program compares two integer lattices of hop counts: those of all closed walks, and those generated
+  by the path blocks and by pairs of cut hops. The test does not look at amplitudes that vanish on some states.
 * It runs with `--path-hb` alone as well; then the `X_cut`, `Z_flip` and improved outputs are absent.
 
 Estimators (averages over the times at fixed walk reproduce the divided-difference estimators):
@@ -93,7 +97,7 @@ Estimators (averages over the times at fixed walk reproduce the divided-differen
 | `X_cut` | `sum_i <X_i>` over spins with a cut label: `(1/beta) sum_hops 1/g_i` |
 | `chi[X_cut,X_cut](n)` | `(|K(w_n)|^2 - sum_hops 1/g_i^2)/beta`, `K(w) = sum_hops e^{i w tau}/g_i` |
 | `chi[Z_flip,Z_flip]` | n = 0 susceptibility of `sum_i Z_i` over the two-level spins |
-| `chi_improved[Z_flip,Z_flip]` | the same from clusters, `(1/beta) sum_clusters (signed length)^2`, averaged over draws in which every cluster has zero log odds; absent with pinned labels |
+| `chi_improved[Z_flip,Z_flip]` | the same from clusters, `(1/beta) sum_clusters (signed length)^2`. Given only if there are no pinned labels and every diagonal factor is unchanged when all its two-level spins flip; this is decided from the model, because averaging only the draws with zero log odds is biased |
 
 Errors come from the bins with `bin_error.hpp`. The last line prints the integrated autocorrelation
 times of `E` and of the first `chi` (the square of the integrated magnetization for `--chi M:M`).

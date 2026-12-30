@@ -1,6 +1,7 @@
 #pragma once
 #include "flip_cluster.hpp"
 #include "trajectory.hpp"
+#include "closure.hpp"
 #include "../bin_error.hpp"
 #include <chrono>
 #include <ctime>
@@ -26,6 +27,8 @@ struct TimedRun {
         :m(a.m),s(a),flip(f),traj(t),nfreq(nf) {
         if(!flip && !traj) die("--timed needs --flip-hb or --path-hb");
         if(flip && flip->pinned && !traj) die("--timed with pinned labels needs --path-hb: the flip update alone is not ergodic");
+        if(!Closure::complete(m,flip,traj)) die("--timed: these updates cannot reach every closed walk (a hop on more components than "
+            "--path-cap allows, or a loop of hops longer than a path block); raise --path-cap, or run without --timed");
         if(nfreq<0 || nfreq>64) die("--timed-freq must lie in 0..64");
         std::mt19937_64 probe(1618033988ULL);
         V z;
@@ -58,6 +61,29 @@ struct TimedRun {
             return -1;
         };
         for(auto& p:chi) { pairs.push_back({find(p.first),find(p.second)}); pair_names.push_back(p.first+","+p.second); }
+    }
+    // The cluster estimator needs clusters whose two orientations always have equal weight. This holds if there are no
+    // pinned events and no diagonal factor changes when all its spins flip. It must be decided from the model: keeping
+    // only the draws that happen to have zero odds selects configurations and biases the average.
+    static bool symmetric(const FlipCluster& f) {
+        if(f.pinned) return false;
+        const Model& m=f.m;
+        for(auto& a:f.factors) {
+            double states=1;
+            for(int c:a.sites) states*=m.comps[c].nval();
+            if(states>65536) return false;               // not checked: leave the estimator out
+            V z(m.nc,0);
+            for(long k=0;k<long(states);++k) {
+                long x=k;
+                for(int c:a.sites) { z[c]=x%m.comps[c].nval(); x/=m.comps[c].nval(); }
+                double e=0,g=0,big=0;
+                for(int j:a.terms) { double v=m.diagval(m.hs[j],z.data()); e+=v; big+=std::fabs(v); }
+                for(int i:a.flips) z[i]^=1;
+                for(int j:a.terms) g+=m.diagval(m.hs[j],z.data());
+                if(std::fabs(e-g)>1e-12*big) return false;
+            }
+        }
+        return true;
     }
     double value(const Item& it,const V& z) const {
         return it.str?m.diagval(*it.str,z.data()):2*z[it.zc]-1;
@@ -137,18 +163,18 @@ struct TimedRun {
             for(int n=1;n<=nfreq;++n) names.push_back("chi[X_cut,X_cut]("+std::to_string(n)+")");
             i_zz=names.size(); names.push_back("chi[Z_flip,Z_flip]");
             i_imp=names.size(); names.push_back("chi_improved[Z_flip,Z_flip]");
-            flip->want_improved=true;
+            flip->want_improved=symmetric(*flip);
         }
         printf("# timed mode: E = (1/beta) int E_diag dtau - q/beta; <A> = (1/beta) int A dtau;\n"
                "# chi[A,B](n) = (1/beta) Re[A(w_n) conj B(w_n)], A(w) = int_0^beta A(tau) e^{i w tau} dtau, w_n = 2 pi n/beta;\n"
                "# n = 0 is int_0^beta <A(tau) B> dtau. No disconnected part is subtracted.\n");
         if(flip) printf("# X_cut = sum of X_i over spins with a cut label; Z_flip = sum of Z_i over two-level spins;\n"
-                        "# chi_improved uses cluster lengths and is averaged over the draws without fields or pinned events.\n");
+                        "# chi_improved uses cluster lengths; it is given only if H has no pinned hops and no term odd under flipping all Z.\n");
         auto sweep=[&]() {
             double imp=0; int nimp=0;
             if(flip) for(int i=0;i<flip_steps;++i) {
                 flip->update(root,path);
-                if(flip->neutral) { imp+=flip->improved; ++nimp; }
+                if(flip->want_improved) { imp+=flip->improved; ++nimp; }
             }
             if(traj) for(int i=0;i<path_steps;++i) traj->update(traj->blocks[s.Ri(traj->blocks.size())],root,path);
             return std::make_pair(imp,nimp);

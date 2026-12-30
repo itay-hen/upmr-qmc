@@ -124,7 +124,14 @@ def timed(name, spec, beta, extra, sweeps, pairs, improved):
 ok &= timed('timed tfim 3x3', 'flip/tfim3.spec', 1.5, [], 40000, [('M', 'M')], True)
 ok &= timed('timed four', 'flip/four.spec', 1.3, [], 100000, [('M', 'M')], False)
 ok &= timed('timed pinned', 'flip/timed_pinned.spec', 1.3, ['--path-hb', '--path-steps', '4'], 100000, [('M', 'M'), ('A', 'M')], False)
-for spec, extra, msg in [('flip/pinned.spec', ['--path-hb'], 'positive walk weights'), ('flip/timed_pinned.spec', [], 'needs --path-hb')]:
+# no cluster estimator with a term odd under flipping all spins; present and exact with an even four-body term
+ok &= timed('timed three-body', 'flip/three_body.spec', 1.0, [], 100000, [('M', 'M')], False)
+ok &= timed('timed four-body', 'flip/four_body.spec', 1.0, [], 100000, [('M', 'M')], True)
+# a five-spin hop needs a path block of 32 states; pair hops around a ring need single-spin hops to change parity
+ok &= timed('timed five-spin hop', 'flip/five_flip.spec', 1.0, ['--path-hb', '--path-cap', '32', '--path-steps', '4'], 50000, [('M', 'M')], False)
+ok &= timed('timed ring', 'flip/ring_cut.spec', 1.5, ['--path-hb', '--path-steps', '4'], 50000, [('M', 'M')], False)
+for spec, extra, msg in [('flip/pinned.spec', ['--path-hb'], 'positive walk weights'), ('flip/timed_pinned.spec', [], 'needs --path-hb'),
+                         ('flip/five_flip.spec', ['--path-hb'], 'cannot reach every closed walk'), ('flip/ring.spec', ['--path-hb'], 'cannot reach every closed walk')]:
     r = run(['./upmr', '--spec', spec, '--beta', '1', '--flip-hb', '--timed', '--sweeps', '100'] + extra)
     good = r.returncode != 0 and msg in r.stderr; ok &= good
     print(f'{"timed refusal":22s} {spec}: {"ok" if good else "FAIL"}')
