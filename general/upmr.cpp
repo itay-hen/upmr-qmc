@@ -15,6 +15,7 @@
 #include "subgroup.hpp"
 #include "trajectory.hpp"
 #include "cluster.hpp"
+#include "flip_cluster.hpp"
 #include <iomanip>
 
 static std::vector<std::string> argv_all;
@@ -43,6 +44,8 @@ static void usage() {
 "                        --blocks sites|bonds|c,c;c,c  --block-ref rankone|max  --block-eta X (slack above the largest\n"
 "                        block energy)  --block-dd fast|slow  --block-verify\n"
 "  --cluster-hb [--cluster-steps K --cluster-limit M --cluster-budget B --cluster-global] (requires --path-hb)\n"
+"  --flip-hb [--flip-every N --flip-steps N]  spin-flip cluster heat bath for two-level spins (flip/README.md);\n"
+"                        --moves none runs it alone\n"
 "  --path-replicas N --path-hot BETA --path-rounds N\n"
 "  --path-hb --path-cap D --path-every N --path-steps N --path-slack X\n"
 "  --subgroup-hb --subgroup-cap D --subgroup-every N --subgroup-single\n"
@@ -89,7 +92,9 @@ int main(int argc, char** argv) {
     // moves
     std::string ml = arg("--moves", "basis,basislab,swap,pair,sep,reroot,sub,worm");
     MoveSet& mv = S.mv; mv = MoveSet{false, false, false, false, false, false, false, false, false, false, false, false, false};
-    for (auto& x : split(ml, ',')) {
+    bool no_local = ml == "none";
+    if (no_local && !has("--flip-hb")) die("--moves none requires --flip-hb");
+    for (auto& x : split(no_local ? std::string() : ml, ',')) {
         if (x == "all") { mv = MoveSet{true, true, true, true, true, true, true, true, true, true, true, true, true}; continue; }
         if (x == "basis") mv.basis = true; else if (x == "basislab") mv.basislab = true; else if (x == "swap") mv.swap = true;
         else if (x == "pair") mv.pair = true; else if (x == "sep") mv.sep = true; else if (x == "sub") mv.sub = true;
@@ -125,7 +130,7 @@ int main(int argc, char** argv) {
         S.block_hook = [&BU]() { BU.move(); };
         printf("# block: %zu blocks, reference=%s eta=%g\n", BU.blocks.size(), br.c_str(), BU.eta);
     }
-    S.make_menu();
+    if (!no_local) S.make_menu();
     S.supported_worm=has("--supported-worm");
     if (S.supported_worm && !mv.worm) die("--supported-worm requires worm in --moves");
     Mixing mix(S);
@@ -166,7 +171,16 @@ int main(int argc, char** argv) {
         cluster.reset(new SpaceTime(*traj,has("--cluster-global"),(int)argd("--cluster-limit",128),
                                    (int)argd("--cluster-budget",50000)));
     }
+    std::unique_ptr<TimedWalk> flip_walk;
+    std::unique_ptr<FlipCluster> flip;
+    int flip_every=(int)argd("--flip-every",1), flip_steps=(int)argd("--flip-steps",1);
+    if(has("--flip-hb")) {
+        if(flip_every<1 || flip_steps<1 || path_ladder || has("--pt-file")) die("invalid flip schedule, or flip with a ladder");
+        flip_walk.reset(new TimedWalk(S));
+        flip.reset(new FlipCluster(*flip_walk));
+    }
     auto extras=[&](long sw) {
+        if(flip && sw%flip_every==0) flip->run(flip_steps);
         if(traj && sw%path_every==0) {
             if(path_ladder) path_ladder->step(path_steps,path_rounds);
             else if(cluster) cluster->run(path_steps,cluster_steps);
@@ -270,6 +284,7 @@ int main(int argc, char** argv) {
     long check_every = (long)argd("--check", 0); int qh = (int)argd("--qhist", 0);
     double check_max = 0; long nchecks = 0, nsteps_tot = 0;
     auto do_step = [&]() {
+        if (no_local) return;
         S.step(); nsteps_tot++;
         if (check_every && nsteps_tot % check_every == 0) { check_max = std::max(check_max, S.check()); nchecks++; }
     };
@@ -344,6 +359,7 @@ int main(int argc, char** argv) {
     }
     if (traj) traj->report();
     if (cluster) cluster->report();
+    if (flip) flip->report();
     if (path_ladder) path_ladder->report();
     if (subgroup) subgroup->report();
     mix.report(); ladder.report();

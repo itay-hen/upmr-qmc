@@ -2,6 +2,8 @@
 
 See [space-time cluster heat bath](cluster/README.md) for automatic exchange discovery, detailed balance, controls and convergence data.
 
+See [spin-flip cluster heat bath](flip/README.md) for `--flip-hb`, which flips two-level spins in space-time clusters and creates and removes single-spin hops.
+
 See [trajectory heat bath](trajectory/README.md) for automatic continuous-time block updates and the optional temperature ladder.
 
 See [subgroup heat bath](subgroup/README.md) for automatic displacement-group discovery, the conditional sampler, proofs and benchmarks.

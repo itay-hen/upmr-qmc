@@ -114,26 +114,7 @@ struct SpaceTime {
         }
         if(menu.empty()) die("cluster needs two interchangeable component domains");
     }
-    struct Bonds {
-        V parent,rank;
-        std::vector<double> odds;
-        int add() {
-            int i=parent.size(); parent.push_back(i); rank.push_back(0); odds.push_back(0); return i;
-        }
-        int find(int i) {
-            while(parent[i]!=i) {parent[i]=parent[parent[i]]; i=parent[i];}
-            return i;
-        }
-        void join(int i,int j) {
-            if(i<0 || j<0) return;
-            i=find(i); j=find(j);
-            if(i==j) return;
-            if(rank[i]<rank[j]) std::swap(i,j);
-            parent[j]=i; odds[i]+=odds[j];
-            if(rank[i]==rank[j]) ++rank[i];
-        }
-        void bias(int i,double x) { odds[find(i)]+=x; }
-    };
+    using Bonds=::Bonds;
     void update(V& root,Path& path) {
         ++calls;
         auto& a=menu[s.Ri(menu.size())];

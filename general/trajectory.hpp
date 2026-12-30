@@ -1,27 +1,23 @@
 #pragma once
-#include "sampler.hpp"
+#include "timed.hpp"
 #include <set>
 #include <memory>
 
 // Block Gibbs on a temporary continuous-time extension of a PMR word.
 // Every candidate and every relevant exterior event comes from Model.
-struct Trajectory {
-    using V=std::vector<int>;
+struct Trajectory : TimedWalk {
     using Row=std::vector<double>;
     struct Edge { int i,j,t; double w; };
     struct Matrix { std::vector<Edge> edges; Row virtual_rate; };
-    struct Event { double time; int t; };
     struct Block {
         V site,diag,kind,markov;
         std::vector<V> alternatives;
         std::map<V,Matrix> cache;
         int d=1;
     };
-    const Model& m;
-    Sampler& s;
     std::vector<Block> blocks;
     double slack;
-    long calls=0,orders=0,roots=0,jumps=0,grids=0,skips=0,draws=0;
+    long calls=0,orders=0,roots=0,jumps=0,grids=0,skips=0;
     int largest=0;
     static bool depends(const CStr& op,const V& inside) {
         for(auto& e:op.ops) if(inside[e.c]) return true;
@@ -38,7 +34,7 @@ struct Trajectory {
         return d;
     }
     // Maximal admissible supports among singles and overlapping pairs.
-    Trajectory(Sampler& a,int cap,double extra):m(a.m),s(a),slack(extra) {
+    Trajectory(Sampler& a,int cap,double extra):TimedWalk(a),slack(extra) {
         if(cap<2 || cap>128 || !(extra>0) || !std::isfinite(extra)
            || !(s.beta>0) || !std::isfinite(s.beta)) die("invalid trajectory parameters");
         std::set<V> seeds,menu;
@@ -140,32 +136,6 @@ struct Trajectory {
             }
         }
         return &b.cache.emplace(std::move(key),std::move(M)).first->second;
-    }
-    // Independent exponentials conditioned on their sum. The slowest
-    // exponential is the pivot. All rates share the same exponential tilt.
-    std::vector<Event> lift() {
-        int q=s.q();
-        if(!q) return {};
-        int h=std::min_element(s.En.begin(),s.En.end())-s.En.begin();
-        Row rate(q+1),dt(q+1);
-        double lo=0,hi=(q+1.)/s.beta;
-        for(int k=0;k<48;++k) {
-            double a=(lo+hi)*.5,mean=0;
-            for(double e:s.En) mean+=1/((e-s.En[h])+a);
-            if(mean>s.beta) lo=a; else hi=a;
-        }
-        for(int i=0;i<=q;++i) rate[i]=(s.En[i]-s.En[h])+hi;
-        std::exponential_distribution<double> exp(1);
-        for(;;) {
-            ++draws;
-            double left=s.beta;
-            for(int i=0;i<=q && left>0;++i) if(i!=h) left-=dt[i]=exp(s.rng)/rate[i];
-            if(left>0 && exp(s.rng)>=rate[h]*left) { dt[h]=left; break; }
-        }
-        std::vector<Event> path;
-        double t=0;
-        for(int i=0;i<q;++i) path.push_back({t+=dt[i],s.word[i]});
-        return path;
     }
     static void normalize(double* f,int n) {
         double mx=*std::max_element(f,f+n);
@@ -269,16 +239,6 @@ struct Trajectory {
         V root=s.root;
         for(int i=0;i<count;++i) update(blocks[s.Ri(blocks.size())],root,path);
         install(root,path);
-    }
-    void install(V& root,const std::vector<Event>& path) {
-        s.root.swap(root);
-        s.word.clear();
-        for(auto e:path) s.word.push_back(e.t);
-        if(!s.trace(s.root,s.word,s.S,s.En,s.A) || !s.closed_of(s.S,s.q())
-            || !m.same_sector(s.root.data())) die("invalid trajectory output");
-        s.dft=0; s.kstale=s.dstale=true; s.refresh_kernel();
-        if(!s.use_opitz && !s.use_dds) s.kstale=false;
-        s.qmax=std::max(s.qmax,long(s.q()));
     }
     void report() const {
         printf("# path blocks %zu largest %d calls %ld roots %ld orders %ld jumps %ld grids %ld skipped %ld lifts %ld\n",
