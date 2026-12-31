@@ -49,6 +49,9 @@ static void usage() {
 "                        --moves none runs it alone\n"
 "  --timed [--timed-freq K]  sample timed walks with --flip-hb and/or --path-hb only, without reinstalling\n"
 "                        the word (large sizes, positive weights); chi at Matsubara indices 0..K\n"
+"  --grid L1,L2,.. --grid-freq n1,n2,.. --grid-file FILE  (with --timed --flip-hb) momentum-resolved ZZ and XX\n"
+"  --multi A:B:C[:D] --multi-freq K --multi-file FILE  (with --timed) products of two to four Fourier components of\n"
+"                        diagonal observables, Z_flip and X_cut at all indices up to K; --multi may be repeated\n"
 "  --path-replicas N --path-hot BETA --path-rounds N\n"
 "  --path-hb --path-cap D --path-every N --path-steps N --path-slack X\n"
 "  --subgroup-hb --subgroup-cap D --subgroup-every N --subgroup-single\n"
@@ -209,6 +212,18 @@ int main(int argc, char** argv) {
         std::vector<std::pair<std::string, std::string>> chi;
         for (auto& c : args_all("--chi")) { auto ab = split(c, ':'); if (ab.size() != 2) die("--chi A:B"); chi.push_back({ab[0], ab[1]}); }
         TimedRun run(S, flip.get(), traj.get(), chi, (int)argd("--timed-freq", 0));
+        if (has("--grid")) {
+            for (auto& x : split(arg("--grid", ""), ',')) run.grid.push_back(std::stoi(x));
+            for (auto& x : split(arg("--grid-freq", "0"), ',')) run.grid_freqs.push_back(std::stoi(x));
+            run.grid_file = arg("--grid-file", "");
+            if (run.grid_file.empty()) die("--grid needs --grid-file");
+        }
+        if (has("--multi")) {
+            for (auto& c : args_all("--multi")) run.multi.push_back(split(c, ':'));
+            run.multi_freq = (int)argd("--multi-freq", 0);
+            run.multi_file = arg("--multi-file", "");
+            if (run.multi_file.empty()) die("--multi needs --multi-file");
+        }
         return run.run((long)argd("--therm", 1e4), (long)argd("--sweeps", 1e5), (int)argd("--bins", 50), flip_steps, path_steps);
     }
     // measurements

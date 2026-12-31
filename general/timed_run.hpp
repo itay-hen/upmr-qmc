@@ -2,6 +2,8 @@
 #include "flip_cluster.hpp"
 #include "trajectory.hpp"
 #include "closure.hpp"
+#include "momentum.hpp"
+#include "multi.hpp"
 #include "../bin_error.hpp"
 #include <chrono>
 #include <ctime>
@@ -18,6 +20,12 @@ struct TimedRun {
     FlipCluster* flip;
     Trajectory* traj;
     int nfreq;
+    std::string grid_file;                      // --grid: momentum-resolved output
+    V grid,grid_freqs;
+    std::string multi_file;                     // --multi: products of up to four Fourier components
+    std::vector<std::vector<std::string>> multi;
+    int multi_freq=0;
+    std::unique_ptr<Multi> multi_out;
     std::vector<Item> items;
     std::vector<V> incident;
     V owners;                                   // observable index of owner k>=2 (owner 0: energy, 1: Z of the flippable spins)
@@ -88,6 +96,27 @@ struct TimedRun {
     double value(const Item& it,const V& z) const {
         return it.str?m.diagval(*it.str,z.data()):2*z[it.zc]-1;
     }
+    void setup_multi(int nbins,long per) {
+        std::vector<std::string> names;
+        V own;
+        std::vector<V> lists;
+        for(auto& l:multi) {
+            lists.push_back({});
+            for(auto& a:l) {
+                int k=std::find(names.begin(),names.end(),a)-names.begin();
+                if(k==int(names.size())) {
+                    int o=a=="X_cut"?-1:a=="Z_flip"?1:0;
+                    if(o && !flip) die("--multi: "+a+" needs --flip-hb");
+                    for(int j=2;!o && j<int(owners.size());++j) if(m.obs[owners[j]].name==a) o=j;
+                    if(!o) die("--multi takes diagonal observables, Z_flip and X_cut, not "+a);
+                    names.push_back(a); own.push_back(o);
+                }
+                lists.back().push_back(k);
+            }
+        }
+        multi_out.reset(new Multi(flip,lists,names,own,multi_freq,s.beta,flip && flip->want_improved));
+        multi_out->open(multi_file,nbins,per);
+    }
     // One pass over the path. integ[k] = int owner_k dtau; four[k][n-1] = int owner_k e^{i w_n tau} dtau.
     void measure(const V& root,const Path& path,std::vector<double>& out) {
         int no=owners.size();
@@ -98,6 +127,7 @@ struct TimedRun {
         for(auto& it:items) it.val=value(it,z);
         double hops=0,hop2=0;
         const double w1=2*M_PI/s.beta;
+        if(multi_out) multi_out->begin();
         for(auto& e:path) {
             std::fill(jump.begin(),jump.end(),0);
             auto& disp=m.labels[e.t].disp;
@@ -117,10 +147,12 @@ struct TimedRun {
                 for(int k=1;k<no;++k) if(jump[k]!=0) four[k][n-1]+=jump[k]*ph/cplx(0,n*w1);
                 if(cut>=0) hopk[0][n]+=ph/flip->g[cut];
             }
+            if(multi_out) multi_out->event(e.time,jump,cut);
             if(cut>=0) { double x=1/flip->g[cut]; hops+=x; hop2+=x*x; }
         }
         if(z!=root) die("timed path is not closed");
         for(size_t k=0;k<items.size();++k) integ[items[k].owner]+=items[k].val*(s.beta-last[k]);
+        if(multi_out) multi_out->finish(integ);
         out.clear();
         double q=path.size();
         out.push_back(integ[0]/s.beta-q/s.beta);
@@ -173,6 +205,7 @@ struct TimedRun {
         auto sweep=[&]() {
             double imp=0; int nimp=0;
             if(flip) for(int i=0;i<flip_steps;++i) {
+                flip->record=multi_out && i==flip_steps-1;
                 flip->update(root,path);
                 if(flip->want_improved) { imp+=flip->improved; ++nimp; }
             }
@@ -187,17 +220,27 @@ struct TimedRun {
         std::vector<long> impn(nbins);
         std::vector<double> v,ser_e,ser_c;
         size_t qmax=0;
+        std::unique_ptr<Momentum> grid_out;
+        if(!grid.empty()) {
+            if(!flip) die("--grid needs --flip-hb");
+            grid_out.reset(new Momentum(*flip,grid,grid_freqs,s.beta,grid_file,nbins,per));
+        }
+        if(!multi.empty()) setup_multi(nbins,per);
         int i_tau=pairs.empty()?i_zz:2+int(owners.size())-2;
         for(int b=0;b<nbins;++b) {
             for(long sw=0;sw<per;++sw) {
                 auto r=sweep();
                 measure(root,path,v);
+                if(grid_out) grid_out->measure(root,path);
                 if(flip) { v.push_back(r.first); impn[b]+=r.second; nimp_all+=r.second; }
                 for(int i=0;i<nv;++i) bins[b][i]+=v[i];
                 ser_e.push_back(v[0]); if(i_tau>=0) ser_c.push_back(v[i_tau]);
                 qmax=std::max(qmax,path.size());
             }
+            if(grid_out) grid_out->end_bin(per);
+            if(multi_out) multi_out->end_bin(per);
         }
+        grid_out.reset(); multi_out.reset();
         double secs=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
         double cpus=double(std::clock()-c0)/CLOCKS_PER_SEC;
         for(int i=0;i<nv;++i) {

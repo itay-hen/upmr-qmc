@@ -21,6 +21,11 @@ struct FlipCluster {
     bool pinned=false;
     bool want_improved=false,neutral=false;     // (timed mode) cluster estimator of the last draw
     double improved=0;
+    // Clusters of the last draw before they were flipped, for --multi: at each cut segment a (spin va) ends, b (spin vb) starts
+    struct Record { double time; int c,a,b,va,vb; };
+    bool record=false;                          // needs want_improved
+    std::vector<Record> rec;
+    std::vector<double> rec_length;             // cluster -> int Z dtau over its segments
     long calls=0,skips=0,clusters=0,virtuals=0,rejected=0,changed=0;
     double largest=0,flipped=0;
     static void unique(V& v) {
@@ -227,6 +232,12 @@ struct FlipCluster {
                 improved+=sum[i]*sum[i];
             }
             improved/=s.beta;
+            if(record) {
+                V id(size,-1);
+                rec.clear(); rec_length.clear();
+                for(int i=0;i<size;++i) if(b.find(i)==i) { id[i]=rec_length.size(); rec_length.push_back(sum[i]); }
+                for(auto& x:cuts) rec.push_back({items[x.item].time,x.c,id[b.find(x.before)],id[b.find(x.after)],2*x.ob-1,2*x.oa-1});
+            }
         }
         for(int i=0;i<size;++i) if(b.find(i)==i) {
             ++clusters;

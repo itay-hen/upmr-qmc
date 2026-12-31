@@ -101,7 +101,40 @@ Estimators (averages over the times at fixed walk reproduce the divided-differen
 
 Errors come from the bins with `bin_error.hpp`. The last line prints the integrated autocorrelation
 times of `E` and of the first `chi` (the square of the integrated magnetization for `--chi M:M`).
-Momentum-resolved functions are not implemented: the spec format has no site coordinates.
+
+### Momentum-resolved functions (`--grid`)
+
+    ./upmr --spec L64.spec --beta 32 --flip-hb --timed --grid 64,64 --grid-freq 0,1,4 --grid-file out.grid
+
+`--grid L1,L2,...` places component i at the mixed-radix coordinates of i, last coordinate fastest, on a periodic
+grid. Every component must have a cut label. For every momentum and every listed Matsubara index the file holds
+
+    ZZ(k,n) = |sum_i e^{-i k r_i} Z_i(w_n)|^2 / (beta N)
+    XX(k,n) = (|sum_hops e^{i w_n tau - i k r}/g|^2 - sum_hops 1/g^2) / (beta N)
+
+per bin, as float32 after one text line. `flip/grid.py` has the reader (`load`) and, run from `general/`, tests
+the option against exact diagonalization on 2 x 5, 3 x 3, 6 and 2 x 2 x 2 grids. No disconnected part is subtracted.
+
+### Three- and four-operator functions (`--multi`)
+
+    ./upmr --spec L16.spec --beta 8 --flip-hb --timed --multi Z_flip:Z_flip:Z_flip:Z_flip \
+           --multi Z_flip:Z_flip:X_cut:X_cut --multi-freq 6 --multi-file out.multi
+
+Each `--multi` names two to four operators: diagonal observables of the spec, `Z_flip` or `X_cut` (as in the table
+above). With `A(n) = int_0^beta A(tau) e^{i w_n tau} dtau`, the file holds per bin the raw averages `<A(n1) B(n2) ...>`
+for all indices up to `--multi-freq` (at most 16) with `n1 + n2 + ... = 0`, and those of all sublists of zero total
+frequency. Averages related by complex conjugation are equal and stored once. They are not divided by beta.
+Two estimators are stored:
+
+* **walk**: diagonal operators from the path, `X_cut` from its hops with weight `1/g_i`. A product of several `X_cut`
+  runs over distinct hops; the coincident terms are removed exactly.
+* **cluster**: every cut of the last flip draw, hop or virtual event, is an insertion of `g_i (1 + X_i)`, and products
+  of `Z_flip` are averaged over the cluster orientations. It measures `X_cut` plus the number of cut sites, a constant
+  that drops out of all cumulants but not out of the raw averages. It is stored for products of `Z_flip` and `X_cut`
+  only, and only under the condition of `chi_improved`; otherwise the entries are NaN.
+
+`flip/multi.py` reads the file (`load`), forms connected averages (`Cumulants`) and errors (`jackknife`). Run from
+`general/` it compares every stored average and cumulant with exact time-ordered integrals on four models of four spins.
 
 ## Tests
 
