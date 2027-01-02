@@ -138,6 +138,27 @@ Efficiency 1/(σ²·CPU) of E over the default moves (worm included), from jackk
 At N = 14 the default moves alone also stay in one sector for most of the run (−15.09 to −15.42). In the link model 0.1%
 of the proposals are accepted: leave refresh off there. Test: `tests/relation_blocks.py`.
 
+### Capping a term class (`--cap TAG=N`)
+
+`--cap TAG=N` rejects every proposal whose word would hold more than N transitions of the labels of Hamiltonian term
+class TAG (the tag of the `term` lines). The sampled ensemble is then the sum of the orders 0..N of the expansion of
+Tr e^{-beta H} in that term class.
+
+Use: two-point functions of an operator A that is not a product of Hamiltonian labels (for example, an operator that
+is odd under a symmetry of H). Add a source `term src -eps ... A` to H and run with `--cap src=2` and `--corr A:A`
+(or `--chi A:A`). If a closed word cannot hold a single source transition, the words without source transitions sum
+to Z of the source-free model and those with two carry its two-point function, so that
+
+    C_0(tau) = C_capped(tau) / P0,    P0 = 1 + beta <H_src> / 2,
+
+exactly, for every eps (P0 is the fraction of closed words without source transitions; `H_src` is reported by every
+run). eps is then a sampling parameter: choose it so that P0 is between 0.3 and 0.7. `E` and the other thermal
+averages of a capped run refer to the capped ensemble, not to either model.
+
+The cap is enforced in the Metropolis step shared by the default moves. Updates that install a word by another route
+(heat baths, replica exchange, `--timed`) do not know about it; the run aborts if one of them breaks the cap.
+`--enumerate` ignores the cap.
+
 ## Observables
 
 Always reported: `E`, `E2`, `Cv`, `q`, `Ediag`, `H_<tag>` (energy of each off-diagonal term class), the average
