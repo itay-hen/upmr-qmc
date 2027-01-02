@@ -31,6 +31,8 @@ struct Sampler {
     std::vector<int> root, word, S; std::vector<double> En; std::vector<cplx> A;
     double logAmp = 0, logG = 0, logW = 0; cplx phAmp = 1; bool closed = true; int dft = 0;   // dft = |D|, defect of an open word (0 when closed)
     divdiff *K, *K2;
+    std::vector<char> capl; int capn = -1;   // --cap: capl[t] = 1 for capped labels; capn = largest allowed number of them in the word (-1: no cap)
+    bool cap_ok() const { if (capn < 0) return true; int c = 0; for (int t : word) c += capl[t]; return c <= capn; }
     // candidate
     std::vector<int> word2, S2; std::vector<double> En2; std::vector<cplx> A2;
     double logAmp2 = 0; cplx phAmp2 = 1; bool closed2 = true; int dft2 = 0;
@@ -303,6 +305,8 @@ struct Sampler {
     bool finish(const std::vector<int>& root2, double lg2, double logR, int id, bool rootchange) {
         if (!amp_ready) amp_sums(A2, logAmp2, phAmp2);
         amp_ready = false;
+        // --cap: reject any candidate with more than capn transitions of the capped labels
+        if (capn >= 0) { int c = 0; for (int t : word2) c += capl[t]; if (c > capn) { krollback(); s_mode = 0; return false; } }
         int q2 = word2.size(); double lw2 = logW_of(logAmp2, lg2, q2, closed2, dft2);
         double a = lw2 - logW + logR;
         if (a >= 0 || U() < std::exp(a)) {

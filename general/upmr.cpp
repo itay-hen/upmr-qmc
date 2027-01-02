@@ -63,6 +63,7 @@ static void usage() {
 "  --check N             every N steps, recompute the weight from scratch and compare (debug)\n"
 "  --series FILE         (tests) write q and every estimator at each measurement, and the CPU time of the run\n"
 "  --qhist L             histogram of q at closed visits (tests)\n"
+"  --cap TAG=N           at most N transitions of the labels of term class TAG in the word (see README)\n"
 "  --enumerate L         exact sums over all closed configurations with q <= L (tests; tiny systems only)\n");
 }
 
@@ -226,6 +227,14 @@ int main(int argc, char** argv) {
         }
         return run.run((long)argd("--therm", 1e4), (long)argd("--sweeps", 1e5), (int)argd("--bins", 50), flip_steps, path_steps);
     }
+    // --cap TAG=N: words may hold at most N transitions of the labels of Hamiltonian term class TAG
+    if (has("--cap")) {
+        auto tn = split(arg("--cap", ""), '='); if (tn.size() != 2) die("--cap TAG=N");
+        S.capl.assign(m.labels.size(), 0); S.capn = std::stoi(tn[1]); int nl = 0;
+        for (size_t t = 0; t < m.labels.size(); t++) if (m.tags[m.labels[t].tag] == tn[0]) { S.capl[t] = 1; nl++; }
+        if (!nl) die("--cap: no label of that term class");
+        printf("# cap: at most %d transitions among the %d labels of class %s\n", S.capn, nl, tn[0].c_str());
+    }
     // measurements
     Measure Mz(m, S);
     for (auto& c : args_all("--corr")) { auto ab = split(c, ':'); if (ab.size() != 2) die("--corr A:B"); Mz.corr.push_back({Mz.find_obs(ab[0]), Mz.find_obs(ab[1])}); }
@@ -311,6 +320,7 @@ int main(int argc, char** argv) {
     auto do_step = [&]() {
         if (no_local) return;
         S.step(); nsteps_tot++;
+        if (!S.cap_ok()) die("--cap: an update that does not honor the cap changed the word; use the Metropolis moves only");
         if (check_every && nsteps_tot % check_every == 0) { check_max = std::max(check_max, S.check()); nchecks++; }
     };
     double qsum = 0; long qn = 0;
